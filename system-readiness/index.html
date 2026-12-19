@@ -35,6 +35,14 @@
   .kv div { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px 10px; }
   .kv b { display:block; font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); }
   .kv span { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px; word-break:break-all; }
+  /* The all-reserve table stacks into labelled cards on a phone, so no column is cut off. */
+  @media (max-width: 760px) {
+    table.cards thead { display:none; }
+    table.cards, table.cards tbody, table.cards tr, table.cards td { display:block; width:100%; }
+    table.cards tr { border:1px solid var(--line); border-radius:8px; margin:8px 0; background:var(--panel2); padding:4px 0; }
+    table.cards td { border:0; padding:5px 10px; }
+    table.cards td::before { content:attr(data-label); display:block; font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); font-weight:600; margin-bottom:2px; }
+  }
 </style>
 </head>
 <body>
@@ -97,6 +105,18 @@
     <p class="note">Every pointer compared with the address the record names, as read: no pointer is assumed.</p>
     <div class="kv" id="wire-kv"></div>
     <div id="wire-wrap"><p class="note">Not read yet.</p></div>
+  </section>
+
+  <section class="card">
+    <h2>1b. All Aave reserves — liquidation thresholds</h2>
+    <p class="note">
+      Every reserve on the Aave V3 market, listed by <code>getAllReservesTokens()</code> on the Pool Data Provider
+      and read one by one with <code>getReserveConfigurationData(address)</code> and
+      <code>AaveOracle.getAssetPrice(address)</code> at the one pinned block. Every reserve the market returns is
+      listed; the liquidation threshold is the share of collateral value that counts as cover, in basis points
+      (8,400 bps = 84%). A read that fails prints Unavailable, never a zero.
+    </p>
+    <div id="res-wrap"><p class="note">Not read yet.</p></div>
   </section>
 
   <section class="card">
@@ -214,7 +234,8 @@
       ['balanceOf(address)', sel('balanceOf(address)'), '0x70a08231'],
       ['borrowAllowance(address,address)', sel('borrowAllowance(address,address)'), '0x6bd76d24'],
       ['getUserAccountData(address)', sel('getUserAccountData(address)'), '0xbf92857c'],
-      ['approveDelegation(address,uint256)', sel('approveDelegation(address,uint256)'), '0xc04a8a10']
+      ['approveDelegation(address,uint256)', sel('approveDelegation(address,uint256)'), '0xc04a8a10'],
+      ['getAllReservesTokens()', sel('getAllReservesTokens()'), '0xb316ff89']
     ];
     var f = c.filter(function (x) { return x[1] !== x[2]; });
     return { ok: f.length === 0, failed: f };
@@ -292,9 +313,46 @@
   function decCfg(h) {
     var x = ws(h);
     if (x.length < 10) throw new Error('short getReserveConfigurationData return');
-    return { ltv: BigInt('0x' + x[1]), threshold: BigInt('0x' + x[2]),
+    return { decimals: BigInt('0x' + x[0]), ltv: BigInt('0x' + x[1]), threshold: BigInt('0x' + x[2]),
+      bonus: BigInt('0x' + x[3]),
       usage: BigInt('0x' + x[5]) !== 0n, borrowing: BigInt('0x' + x[6]) !== 0n,
       active: BigInt('0x' + x[8]) !== 0n, frozen: BigInt('0x' + x[9]) !== 0n };
+  }
+  function hexText(h) {
+    var s = st(h), out = '';
+    for (var i = 0; i + 2 <= s.length; i += 2) {
+      var c = parseInt(s.slice(i, i + 2), 16);
+      if (!c) continue;
+      out += '%' + (c < 16 ? '0' : '') + c.toString(16);
+    }
+    try { return decodeURIComponent(out); } catch (e) { return out; }
+  }
+  // getAllReservesTokens: TokenData[] { string symbol; address tokenAddress }
+  function decTokenList(h) {
+    var x = ws(h);
+    if (x.length < 2) throw new Error('short getAllReservesTokens return (' + x.length + ' words)');
+    var arrOff = Number(BigInt('0x' + x[0])) / 32;
+    if (!x[arrOff]) throw new Error('the reserve list offset is outside the return');
+    var len = Number(BigInt('0x' + x[arrOff]));
+    if (len > 500) throw new Error('too many reserves in the return (' + len + ')');
+    var base = arrOff + 1, out = [];
+    for (var i = 0; i < len; i++) {
+      var elemOff = base + Number(BigInt('0x' + (x[base + i] || '0'))) / 32;
+      if (!x[elemOff] || !x[elemOff + 1]) throw new Error('reserve ' + i + ' is outside the return');
+      var symOff = elemOff + Number(BigInt('0x' + x[elemOff])) / 32;
+      var sLen = Number(BigInt('0x' + (x[symOff] || '0')));
+      out.push({ symbol: hexText(x.slice(symOff + 1).join('').slice(0, sLen * 2)),
+        address: ('0x' + x[elemOff + 1].slice(24)).toLowerCase() });
+    }
+    return out;
+  }
+  async function mapLimit(list, limit, fn) {
+    var out = new Array(list.length), i = 0;
+    async function worker() {
+      while (true) { var idx = i++; if (idx >= list.length) return; out[idx] = await fn(list[idx], idx); }
+    }
+    var w2 = []; for (var k = 0; k < limit; k++) w2.push(worker());
+    await Promise.all(w2); return out;
   }
   function table(head, rows) {
     return '<table><thead><tr>' + head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') +
@@ -357,6 +415,20 @@
       [{ t: 'address', v: A.weth }], decCfg, A.weth);
     W.usdcCfg = await call('Wiring', 'getReserveConfigurationData(USDC) · PoolDataProvider', A.dataProvider, 'getReserveConfigurationData(address)',
       [{ t: 'address', v: A.usdc }], decCfg, A.usdc);
+    // every reserve on the market and its liquidation threshold
+    W.reserveList = await call('Wiring', 'getAllReservesTokens() · PoolDataProvider', A.dataProvider,
+      'getAllReservesTokens()', [], decTokenList);
+    var RL = S.results.reserves = { tokens: [], rows: [] };
+    if (W.reserveList.ok) {
+      RL.tokens = W.reserveList.value;
+      RL.rows = await mapLimit(W.reserveList.value, 6, async function (tok) {
+        var cfg2 = await call('Wiring', 'getReserveConfigurationData(' + tok.symbol + ') · PoolDataProvider', A.dataProvider,
+          'getReserveConfigurationData(address)', [{ t: 'address', v: tok.address }], decCfg, tok.address);
+        var pr = await call('Wiring', 'getAssetPrice(' + tok.symbol + ') · AaveOracle', A.aaveOracle,
+          'getAssetPrice(address)', [{ t: 'address', v: tok.address }], u, tok.address);
+        return { symbol: tok.symbol, address: tok.address, cfg: cfg2, price: pr };
+      });
+    }
 
     // 2. accounts and delegation
     el('status').textContent = 'Reading accounts, collateral, debt and delegation…';
@@ -632,6 +704,35 @@
       [ad(A.weth), cfg(W.wethCfg, 'ltv'), cfg(W.wethCfg, 'threshold'), cfg(W.wethCfg, 'usage'), cfg(W.wethCfg, 'borrowing'), cfg(W.wethCfg, 'active'), cfg(W.wethCfg, 'frozen')],
       [ad(A.usdc), cfg(W.usdcCfg, 'ltv'), cfg(W.usdcCfg, 'threshold'), cfg(W.usdcCfg, 'usage'), cfg(W.usdcCfg, 'borrowing'), cfg(W.usdcCfg, 'active'), cfg(W.usdcCfg, 'frozen')]
     ]);
+
+    var RL = R.reserves || { tokens: [], rows: [] };
+    if (!RL.tokens.length) {
+      el('res-wrap').innerHTML = '<p class="note">' + unv(W.reserveList ? W.reserveList.error : 'getAllReservesTokens not read') +
+        ' — the reserve list and every liquidation threshold are not listed yet.</p>';
+    } else {
+      var rhead = ['Reserve', 'Token address', 'Liquidation threshold', 'LTV', 'Liquidation bonus', 'Collateral', 'Borrowing', 'Active', 'Frozen', 'AaveOracle price'];
+      el('res-wrap').innerHTML =
+        '<p class="note">' + esc(String(RL.rows.length)) + ' reserve(s) from getAllReservesTokens() at block ' + esc(String(S.block)) +
+        '. The liquidation threshold is the share of collateral value that counts as cover, in basis points (8,400 bps = 84%).</p>' +
+        '<table class="cards"><thead><tr>' + rhead.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') +
+        '</tr></thead><tbody>' + RL.rows.map(function (r) {
+          var c = r.cfg && r.cfg.ok ? r.cfg.value : null;
+          var noCfg = unv(r.cfg ? r.cfg.error : 'not read');
+          var cells = [
+            '<span class="mono">' + esc(r.symbol) + '</span>',
+            ad(r.address),
+            c ? esc(units(c.threshold, 2)) + '% <span class="muted">(' + esc(c.threshold.toString()) + ' bps)</span>' : noCfg,
+            c ? esc(units(c.ltv, 2)) + '% <span class="muted">(' + esc(c.ltv.toString()) + ' bps)</span>' : noCfg,
+            c ? esc(units(c.bonus, 2)) + '% <span class="muted">(' + esc(c.bonus.toString()) + ' bps)</span>' : noCfg,
+            c ? String(c.usage) : noCfg,
+            c ? String(c.borrowing) : noCfg,
+            c ? String(c.active) : noCfg,
+            c ? String(c.frozen) : noCfg,
+            r.price && r.price.ok ? esc(units(r.price.value, 8)) + ' USD' : unv(r.price ? r.price.error : 'not read')
+          ];
+          return '<tr>' + cells.map(function (cell, i) { return '<td data-label="' + esc(rhead[i]) + '">' + cell + '</td>'; }).join('') + '</tr>';
+        }).join('') + '</tbody></table>';
+    }
 
     var rows = [];
     ['Owner wallet', 'Minting-rights vault', 'Delta vault'].forEach(function (k) {

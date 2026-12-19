@@ -1,0 +1,945 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EWB Stack Panel · read-only</title>
+<style>
+  :root { color-scheme: dark; --bg:#0b0d10; --panel:#12161b; --panel2:#171c22; --line:#232b34;
+          --text:#e6edf3; --muted:#93a1af; --ok:#7ee0a1; --unv:#f0b969; --bad:#ef7b7b; --acc:#7cb7ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  header, main { max-width:1200px; margin:0 auto; padding:16px; }
+  header { border-bottom:1px solid var(--line); }
+  h1 { font-size:20px; margin:0 0 4px; }
+  h2 { font-size:16px; margin:0 0 6px; }
+  h3 { font-size:14px; margin:12px 0 4px; }
+  .muted { color:var(--muted); }
+  .mono, code, td.addr { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12.5px; }
+  .bar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:12px 0 6px; }
+  button { background:var(--acc); color:#08121e; border:0; border-radius:8px; padding:9px 14px; font-weight:650; cursor:pointer; }
+  button:disabled { opacity:.55; cursor:default; }
+  select, input { background:#0d1525; border:1px solid var(--line); border-radius:8px; padding:8px 10px; color:var(--text); font:inherit; max-width:100%; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; border:1px solid var(--line); background:var(--panel2); font-size:12px; }
+  .pill.ok { color:var(--ok); } .pill.unv { color:var(--unv); } .pill.bad { color:var(--bad); }
+  section.card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; margin:14px 0; }
+  table { width:100%; border-collapse:collapse; margin-top:8px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  td { overflow-wrap:anywhere; }
+  .scroll { max-height:520px; overflow:auto; border:1px solid var(--line); border-radius:8px; margin-top:8px; }
+  .ok { color:var(--ok); } .unv { color:var(--unv); } .bad { color:var(--bad); }
+  .note { font-size:12.5px; color:var(--muted); margin:6px 0 0; }
+  .verdict { font-size:20px; font-weight:700; }
+  .kv { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px,1fr)); gap:8px; margin-top:10px; }
+  .kv div { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px 10px; }
+  .kv b { display:block; font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); font-weight:600; }
+  .kv span { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px; word-break:break-all; }
+  details { margin-top:8px; border:1px solid var(--line); border-radius:8px; padding:6px 10px; background:var(--panel2); }
+  summary { cursor:pointer; font-weight:600; }
+  /* On a phone every table becomes stacked, labelled cards, so no column is cut off. */
+  @media (max-width: 760px) {
+    thead { display:none; }
+    table, tbody, tr, td { display:block; width:100%; }
+    tbody tr { border:1px solid var(--line); border-radius:8px; margin:8px 0; background:var(--panel2); padding:4px 0; }
+    td { border:0; padding:5px 10px; }
+    td::before { content:attr(data-label); display:block; font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); font-weight:600; margin-bottom:2px; }
+    .scroll { overflow-x:hidden; }
+  }
+  a { color:var(--acc); }
+</style>
+</head>
+<body>
+<header>
+  <h1>EWB Stack Panel</h1>
+  <p class="muted" style="margin:0">
+    One master panel, one shared data layer, one pinned Ethereum Mainnet block per run. Every reader —
+    connections and wiring, WETH and USDC, the Aave market and Data Provider, the oracles and valuation,
+    the unminted rights locks and token IDs, the three accounts, the credit delegations, the seven readiness
+    gates and the USDC drawdown preflight — reads through the same layer and shows the same block and read
+    time. Read-only: no wallet connection, no approval, no signature, no transaction.
+  </p>
+  <div class="bar">
+    <button id="run" type="button">Read Mainnet</button>
+    <span class="pill" id="chain-pill">Chain: not read</span>
+    <span class="pill" id="pin-pill">Block: not pinned</span>
+    <span class="pill" id="time-pill">Block time: not read</span>
+    <span class="pill" id="sel-pill">Selector self-test: not run</span>
+  </div>
+  <div class="bar">
+    <label for="onbehalf">Debt lands on (onBehalfOf)</label>
+    <select id="onbehalf">
+      <option value="Owner wallet">Owner wallet · 0xc82A…46cf</option>
+      <option value="Minting-rights vault">Minting-rights vault · 0x2E4C…2738D</option>
+      <option value="Delta vault">Delta vault · 0x173e…C12D</option>
+    </select>
+    <label for="caller">USDC paid to (caller)</label>
+    <select id="caller">
+      <option value="Owner wallet">Owner wallet · 0xc82A…46cf</option>
+      <option value="Minting-rights vault">Minting-rights vault · 0x2E4C…2738D</option>
+      <option value="Delta vault">Delta vault · 0x173e…C12D</option>
+    </select>
+    <label for="amount">USDC amount for the drawdown preflight</label>
+    <input id="amount" type="text" inputmode="decimal" value="5000" autocomplete="off" spellcheck="false" style="width:110px">
+  </div>
+  <p class="note" id="rpc-note">RPC: not read</p>
+  <p class="verdict" id="verdict">Verdict: not read</p>
+  <p class="note" id="status">Press Read Mainnet to read every reader and gate at one pinned block.</p>
+  <p class="note">The approved Aave front end is the official Aave application: <a href="https://app.aave.com/" target="_blank" rel="noopener noreferrer">app.aave.com</a>. This panel reads Aave's contracts itself; the link is not a substitute for these reads.</p>
+</header>
+
+<main>
+  <section class="card" id="sec-overview"><h2>1. System overview</h2><div class="kv" id="ov-kv"></div></section>
+  <section class="card" id="sec-wiring"><h2>2. Connections and wiring map</h2><div id="wire-wrap"><p class="note">Not read yet.</p></div><details><summary>Raw returns and diagnostics (wiring)</summary><div class="scroll" id="wire-raw"></div></details></section>
+  <section class="card" id="sec-tokens"><h2>3. WETH and USDC</h2><div id="tok-wrap"><p class="note">Not read yet.</p></div><details><summary>Raw returns and diagnostics (tokens and reserves)</summary><div class="scroll" id="tok-raw"></div></details></section>
+  <section class="card" id="sec-reserves"><h2>3b. All Aave reserves — liquidation thresholds</h2>
+    <p class="note">Every reserve on this Aave V3 market, listed by <code>getAllReservesTokens()</code> on the Pool Data Provider and read one by one with <code>getReserveConfigurationData(address)</code> (liquidation threshold, LTV, liquidation bonus, collateral, borrowing, active, frozen) and <code>AaveOracle.getAssetPrice(address)</code>, all at the one pinned block. Every reserve the market returns is listed; a read that fails prints Unavailable, never a zero.</p>
+    <div id="res-wrap"><p class="note">Not read yet.</p></div>
+    <details><summary>Raw returns and diagnostics (all reserves)</summary><div class="scroll" id="res-raw"></div></details>
+  </section>
+  <section class="card" id="sec-aave"><h2>4. Aave market, Pool, Data Provider and Oracle</h2><div id="aave-wrap"><p class="note">Not read yet.</p></div><details><summary>Raw returns and diagnostics (Aave)</summary><div class="scroll" id="aave-raw"></div></details></section>
+  <section class="card" id="sec-oracle"><h2>5. Oracles and valuation</h2><div id="oracle-wrap"><p class="note">Not read yet.</p></div><details><summary>Raw returns and diagnostics (oracles)</summary><div class="scroll" id="oracle-raw"></div></details></section>
+  <section class="card" id="sec-locks"><h2>6. Unminted rights locks (WhaleVault and clone)</h2><div id="lock-wrap"><p class="note">Not read yet.</p></div><details><summary>Raw returns and diagnostics (locks)</summary><div class="scroll" id="lock-raw"></div></details></section>
+  <section class="card" id="sec-ids"><h2>7. Unminted rights token IDs (ownerOf and lock links)</h2><div id="id-wrap"><p class="note">Not read yet.</p></div><details><summary>Raw returns and diagnostics (token IDs)</summary><div class="scroll" id="id-raw"></div></details></section>
+  <section class="card" id="sec-acct"><h2>8. Account positions (collateral, debt, health)</h2><div id="acct-wrap"><p class="note">Not read yet.</p></div><details><summary>Raw returns and diagnostics (accounts)</summary><div class="scroll" id="acct-raw"></div></details></section>
+  <section class="card" id="sec-del"><h2>9. Credit delegation (USDC and WETH)</h2><div id="del-wrap"><p class="note">Not read yet.</p></div><details><summary>Raw returns and diagnostics (delegation)</summary><div class="scroll" id="del-raw"></div></details></section>
+  <section class="card" id="sec-gates"><h2>10. Seven readiness gates</h2><div id="gate-wrap"><p class="note">Not read yet.</p></div></section>
+  <section class="card" id="sec-draw"><h2>11. USDC drawdown preflight and simulation</h2>
+    <p class="note">The amount above (default 5,000 USDC) is simulated read-only: the gate order Aave applies, <code>eth_estimateGas</code> for the borrow calldata from the caller to the Pool for <code>onBehalfOf</code>, and the health factor the pinned block's reads project. A simulation that fails or is refused prints Unavailable and leaves the gate open, never a pass.</p>
+    <div class="bar"><button id="sim-run" type="button" disabled>Simulate the draw</button></div>
+    <div id="draw-wrap"><p class="note">Not simulated yet.</p></div>
+    <details><summary>Raw returns and diagnostics (preflight)</summary><div class="scroll" id="draw-raw"></div></details>
+  </section>
+  <section class="card" id="sec-audit"><h2>12. Execution status and audit history</h2>
+    <p class="note">Every read of this run, by source contract and call: block, read timestamp, raw return, decoded value and status (read or unavailable). A read that failed is counted as failed, never as zero.</p>
+    <div class="kv" id="aud-kv"></div>
+    <details><summary>All reads of this run (raw and decoded)</summary><div class="scroll" id="aud-wrap"></div></details>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  // The only external source: a public Ethereum Mainnet JSON-RPC (read-only, no key, no wallet).
+  var RPC = (function () {
+    var p = new URLSearchParams(location.search).get('rpc');
+    return p && /^https:\/\//i.test(p) ? p : 'https://ethereum-rpc.publicnode.com';
+  })();
+  var A = {
+    owner: '0xc82a59594560a3010f336ebe2e9cc4794dcd46cf',
+    mintVault: '0x2e4c26b33ae96823e1c37cdbcb28df0169a2738d',
+    whale: '0x7048fdfa11f70b7f4cd08ba5e8f7f299dcb07529',
+    clone: '0x7b9fe9a6965f6b4878821ee2bbee84c641639a08',
+    bridge: '0xb4145e014a8338531f136fe73ecfed0dd452ba57',
+    delta: '0x173ee583c3263fbe41ac08b25484e9798102c12d',
+    pool: '0x87870bca3f3fd6335c3f4ce8392d69350b4fa4e2',
+    dataProvider: '0x0a16f2fcc0d44fae41cc54e079281d84a363becd',
+    aaveOracle: '0x54586be62e3c3580375ae3723c145253060ca0c2',
+    oracle: '0x5a82a37899219f58cbd21d7f1873554eb5a21bee',
+    weth: '0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2',
+    usdc: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
+    aweth: '0x4d5f47fa6a74757f35c14fd3a6ef8e3c9bc514e8',
+    usdcDebt: '0x72e95b8931767c79ba4eee721354d6e99a61d004',
+    wethDebt: '0xea51d7853eefb32b6ee06b1c12e6dcca88be0ffe',
+    nft: '0x0c06d6a17eb208a9bc7bd698eb6f22379209e3a4'
+  };
+  var ACCOUNTS = [['Owner wallet', A.owner], ['Minting-rights vault', A.mintVault], ['Delta vault', A.delta]];
+  var TARGET_USDC = 5000n * 1000000n;
+
+  // ── keccak-256 and selectors, derived and self-tested ─────────────
+  var M = (1n << 64n) - 1n;
+  var RC = [0x0000000000000001n, 0x0000000000008082n, 0x800000000000808an, 0x8000000080008000n,
+    0x000000000000808bn, 0x0000000080000001n, 0x8000000080008081n, 0x8000000000008009n,
+    0x000000000000008an, 0x0000000000000088n, 0x0000000080008009n, 0x000000008000000an,
+    0x000000008000808bn, 0x800000000000008bn, 0x8000000000008089n, 0x8000000000008003n,
+    0x8000000000008002n, 0x8000000000000080n, 0x000000000000800an, 0x800000008000000an,
+    0x8000000080008081n, 0x8000000000008080n, 0x0000000080000001n, 0x8000000080008008n];
+  var RHO = [0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56, 14];
+  function rot(v, n) { if (n === 0) return v & M; var s = BigInt(n); return ((v << s) | (v >> (64n - s))) & M; }
+  function kf(Ast) {
+    var x, y, r, C, D, B, t;
+    for (r = 0; r < 24; r++) {
+      C = []; D = [];
+      for (x = 0; x < 5; x++) C[x] = Ast[x] ^ Ast[x + 5] ^ Ast[x + 10] ^ Ast[x + 15] ^ Ast[x + 20];
+      for (x = 0; x < 5; x++) D[x] = C[(x + 4) % 5] ^ rot(C[(x + 1) % 5], 1);
+      for (x = 0; x < 5; x++) for (y = 0; y < 5; y++) Ast[x + 5 * y] = (Ast[x + 5 * y] ^ D[x]) & M;
+      B = new Array(25);
+      for (x = 0; x < 5; x++) for (y = 0; y < 5; y++) B[y + 5 * ((2 * x + 3 * y) % 5)] = rot(Ast[x + 5 * y], RHO[x + 5 * y]);
+      for (x = 0; x < 5; x++) for (y = 0; y < 5; y++) {
+        t = B[((x + 1) % 5) + 5 * y];
+        Ast[x + 5 * y] = (B[x + 5 * y] ^ ((~t & M) & B[((x + 2) % 5) + 5 * y])) & M;
+      }
+      Ast[0] = (Ast[0] ^ RC[r]) & M;
+    }
+  }
+  function bytes(str) {
+    var o = [];
+    for (var i = 0; i < str.length; i++) {
+      var c = str.charCodeAt(i);
+      if (c < 0x80) o.push(c);
+      else if (c < 0x800) o.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+      else if (c < 0xd800 || c >= 0xe000) o.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+      else {
+        var c2 = str.charCodeAt(++i);
+        var cp = 0x10000 + (((c & 0x3ff) << 10) | (c2 & 0x3ff));
+        o.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 63), 0x80 | ((cp >> 6) & 63), 0x80 | (cp & 63));
+      }
+    }
+    return o;
+  }
+  function keccak(str) {
+    var b = bytes(str), rate = 136, len = b.length;
+    var total = len + (rate - (len % rate));
+    var buf = new Uint8Array(total);
+    buf.set(b, 0); buf[len] = 0x01; buf[total - 1] |= 0x80;
+    var Ast = new Array(25); for (var i = 0; i < 25; i++) Ast[i] = 0n;
+    for (var off = 0; off < total; off += rate) {
+      for (var j = 0; j < rate; j++) Ast[j >> 3] = (Ast[j >> 3] ^ (BigInt(buf[off + j]) << BigInt(8 * (j & 7)))) & M;
+      kf(Ast);
+    }
+    var out = '';
+    for (var k = 0; k < 32; k++) {
+      var v = Number((Ast[k >> 3] >> BigInt(8 * (k & 7))) & 0xffn);
+      out += (v < 16 ? '0' : '') + v.toString(16);
+    }
+    return out;
+  }
+  function sel(sig) { return '0x' + keccak(sig).slice(0, 8); }
+  function selfTest() {
+    var c = [
+      ['keccak256("")', keccak(''), 'c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470'],
+      ['balanceOf(address)', sel('balanceOf(address)'), '0x70a08231'],
+      ['borrowAllowance(address,address)', sel('borrowAllowance(address,address)'), '0x6bd76d24'],
+      ['getUserAccountData(address)', sel('getUserAccountData(address)'), '0xbf92857c'],
+      ['approveDelegation(address,uint256)', sel('approveDelegation(address,uint256)'), '0xc04a8a10'],
+      ['borrow(address,uint256,uint256,uint16,address)', sel('borrow(address,uint256,uint256,uint16,address)'), '0xa415bcad'],
+      ['getLock(uint256)', sel('getLock(uint256)'), '0xd68f4dd1'],
+      ['lockCount()', sel('lockCount()'), '0x9b10b6f5'],
+      ['getAllReservesTokens()', sel('getAllReservesTokens()'), '0xb316ff89']
+    ];
+    var f = c.filter(function (x) { return x[1] !== x[2]; });
+    return { ok: f.length === 0, failed: f };
+  }
+
+  // ── encoding / decoding ───────────────────────────────────────────
+  function w(v, t) {
+    if (t === 'address') return String(v).toLowerCase().replace(/^0x/, '').padStart(64, '0');
+    return BigInt(v).toString(16).padStart(64, '0');
+  }
+  function enc(sig, args) {
+    var o = sel(sig).slice(2);
+    (args || []).forEach(function (a) { o += w(a.v, a.t || 'uint256'); });
+    return '0x' + o;
+  }
+  function st(h) { return String(h || '').replace(/^0x/, ''); }
+  function ws(h) { var s = st(h), o = []; for (var i = 0; i + 64 <= s.length; i += 64) o.push(s.slice(i, i + 64)); return o; }
+  function u(h) { var x = ws(h); if (!x.length) throw new Error('empty return data'); return BigInt('0x' + x[0]); }
+  function b(h) { return u(h) !== 0n; }
+  function addr(h) { var x = ws(h); if (!x.length) throw new Error('empty return data'); return ('0x' + x[0].slice(24)).toLowerCase(); }
+  function jsonSafe(v) {
+    if (v === null || v === undefined) return null;
+    if (typeof v === 'bigint') return v.toString();
+    if (typeof v === 'boolean' || typeof v === 'number' || typeof v === 'string') return v;
+    if (Array.isArray(v)) return v.map(jsonSafe);
+    if (typeof v === 'object') { var o = {}; Object.keys(v).forEach(function (k) { o[k] = jsonSafe(v[k]); }); return o; }
+    return String(v);
+  }
+  function decht(h) { // bytes32 / hex-decoded small strings kept as text
+    var s = st(h); if (!s) return '';
+    var out = ''; for (var i = 0; i + 2 <= s.length; i += 2) { var c = parseInt(s.slice(i, i + 2), 16); if (c) out += String.fromCharCode(c); }
+    return out;
+  }
+  function decText(hex) {
+    var x = ws(hex); if (x.length < 2) throw new Error('empty string return');
+    var off = Number(BigInt('0x' + x[0])) / 32;
+    var len = Number(BigInt('0x' + (x[off] || '0')));
+    return decht(x.slice(off + 1).join('').slice(0, len * 2));
+  }
+  // getUserAccountData: collateral, debt, available, threshold, ltv, health (base 8 dec, HF 18 dec)
+  function decAcct(h) {
+    var x = ws(h); if (x.length < 6) throw new Error('short getUserAccountData return');
+    return { collateral: BigInt('0x' + x[0]), debt: BigInt('0x' + x[1]), available: BigInt('0x' + x[2]),
+      threshold: BigInt('0x' + x[3]), ltv: BigInt('0x' + x[4]), health: BigInt('0x' + x[5]) };
+  }
+  // getReserveConfigurationData: decimals, ltv, threshold, bonus, factor, usage, borrowing, stable, active, frozen
+  function decCfg(h) {
+    var x = ws(h); if (x.length < 10) throw new Error('short getReserveConfigurationData return');
+    return { decimals: BigInt('0x' + x[0]), ltv: BigInt('0x' + x[1]), threshold: BigInt('0x' + x[2]),
+      bonus: BigInt('0x' + x[3]), factor: BigInt('0x' + x[4]), usage: BigInt('0x' + x[5]) !== 0n,
+      borrowing: BigInt('0x' + x[6]) !== 0n, stable: BigInt('0x' + x[7]) !== 0n,
+      active: BigInt('0x' + x[8]) !== 0n, frozen: BigInt('0x' + x[9]) !== 0n };
+  }
+  function decTokens3(h) {
+    var x = ws(h); if (x.length < 3) throw new Error('short getReserveTokensAddresses return');
+    return { aToken: '0x' + x[0].slice(24), stableDebt: '0x' + x[1].slice(24), variableDebt: '0x' + x[2].slice(24) };
+  }
+  // getAllReservesTokens: TokenData[] { string symbol; address tokenAddress }
+  function decTokenList(h) {
+    var x = ws(h); if (x.length < 2) throw new Error('short getAllReservesTokens return (' + x.length + ' words)');
+    var arrOff = Number(BigInt('0x' + x[0])) / 32;
+    if (!x[arrOff]) throw new Error('the reserve list offset is outside the return');
+    var len = Number(BigInt('0x' + x[arrOff]));
+    if (len > 500) throw new Error('too many reserves in the return (' + len + ')');
+    var base = arrOff + 1, out = [];
+    for (var i = 0; i < len; i++) {
+      var elemOff = base + Number(BigInt('0x' + (x[base + i] || '0'))) / 32;
+      if (!x[elemOff] || !x[elemOff + 1]) throw new Error('reserve ' + i + ' is outside the return');
+      var symOff = elemOff + Number(BigInt('0x' + x[elemOff])) / 32;
+      var sLen = Number(BigInt('0x' + (x[symOff] || '0')));
+      var symbol = decht(x.slice(symOff + 1).join('').slice(0, sLen * 2));
+      out.push({ symbol: symbol, address: ('0x' + x[elemOff + 1].slice(24)).toLowerCase() });
+    }
+    return out;
+  }
+  // getLock: (uint256[] tokenIds, uint256 faceValueETH, uint256 faceValueUSD, uint256 lockedAt,
+  //           uint256 expiresAt, bool active, string purpose)
+  function decLock(h) {
+    var x = ws(h); if (x.length < 7) throw new Error('short getLock return (' + x.length + ' words)');
+    var arrOff = Number(BigInt('0x' + x[0])) / 32;
+    var arrLen = Number(BigInt('0x' + (x[arrOff] || '0')));
+    var ids = []; for (var i = 0; i < arrLen; i++) ids.push(BigInt('0x' + (x[arrOff + 1 + i] || '0')));
+    var purpose = '';
+    var strOff = Number(BigInt('0x' + x[6])) / 32;
+    if (strOff > 0 && x[strOff]) {
+      var sLen = Number(BigInt('0x' + x[strOff]));
+      purpose = decht(x.slice(strOff + 1).join('').slice(0, sLen * 2));
+    }
+    return { tokenIds: ids, faceValueETH: BigInt('0x' + x[1]), faceValueUSD: BigInt('0x' + x[2]),
+      lockedAt: BigInt('0x' + x[3]), expiresAt: BigInt('0x' + x[4]), active: BigInt('0x' + x[5]) !== 0n, purpose: purpose };
+  }
+
+  // ── one shared state (the shared data layer) ──────────────────────
+  var S = { block: null, blockTime: null, at: null, running: false, sim: null,
+    reads: [], results: {}, amount: '5000' };
+
+  function el(id) { return document.getElementById(id); }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function sh(a) { return a && a.length > 14 ? a.slice(0, 8) + '…' + a.slice(-4) : String(a); }
+  function ad(a) { return '<span class="addr" title="' + esc(a) + '">' + esc(sh(a)) + '</span>'; }
+  function unv(t) { return '<span class="unv">Unavailable' + (t ? ' · ' + esc(t) : '') + '</span>'; }
+  function utc(i) { return i ? i.replace('T', ' ').replace(/\.\d+Z$/, ' UTC') : '—'; }
+  function units(v, d) {
+    var s = v.toString(); var neg = s.charAt(0) === '-'; if (neg) s = s.slice(1);
+    s = s.padStart(d + 1, '0');
+    var whole = s.slice(0, s.length - d), frac = d ? s.slice(s.length - d).replace(/0+$/, '') : '';
+    return (neg ? '-' : '') + whole + (frac ? '.' + frac : '');
+  }
+  function adr(n) { var a = null; ACCOUNTS.forEach(function (x) { if (x[0] === n) a = x[1]; }); return a; }
+  function usdcBase(text) {
+    var s = String(text || '').trim();
+    if (!/^\d+(\.\d{0,6})?$/.test(s)) return null;
+    var p = s.split('.'); var v = BigInt(p[0] + (p[1] || '').padEnd(6, '0'));
+    return v > 0n ? v : null;
+  }
+  function decText2(v) { return typeof v === 'string' ? v : JSON.stringify(v); }
+
+  function rec(section, label, contract, call, args, ok, detail, raw, decoded) {
+    S.reads.push({ section: section, label: label, contract: contract, call: call, args: args || '',
+      block: S.block, at: S.at, ok: ok, detail: detail || '',
+      raw: raw === undefined ? null : raw, decoded: decoded === undefined ? null : decoded });
+  }
+
+  var id = 0;
+  async function rpc(method, params) {
+    var res;
+    try {
+      res = await fetch(RPC, { method: 'POST', cache: 'no-store', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method: method, params: params }) });
+    } catch (e) { return { ok: false, error: 'RPC unreachable (' + (e && e.message ? e.message : 'fetch failed') + ')' }; }
+    if (!res.ok) return { ok: false, error: 'RPC HTTP ' + res.status };
+    var d; try { d = await res.json(); } catch (e) { return { ok: false, error: 'RPC did not answer JSON' }; }
+    if (d.error) return { ok: false, error: d.error.message || 'RPC error' };
+    if (d.result === undefined || d.result === null) return { ok: false, error: 'RPC answered no result' };
+    return { ok: true, result: d.result };
+  }
+  function tag() { return '0x' + BigInt(S.block).toString(16); }
+
+  // One eth_call at the one pinned block, recorded in the shared layer.
+  async function call(section, label, contract, sig, args, dec, argText) {
+    var at = argText || (args || []).map(function (a) { return String(a.v); }).join(', ');
+    if (!S.block) { rec(section, label, contract, sig, at, false, 'no pinned block'); return { ok: false, error: 'no pinned block' }; }
+    var r = await rpc('eth_call', [{ to: contract, data: enc(sig, args) }, tag()]);
+    if (!r.ok) { rec(section, label, contract, sig, at, false, r.error); return { ok: false, error: r.error }; }
+    try {
+      var v = dec(r.result);
+      rec(section, label, contract, sig, at, true, '', r.result, jsonSafe(v));
+      return { ok: true, value: v, raw: r.result };
+    } catch (e) {
+      var m = e && e.message ? e.message : 'decode failed';
+      rec(section, label, contract, sig, at, false, m, r.result);
+      return { ok: false, error: m };
+    }
+  }
+
+  function table(head, rows) {
+    return '<table><thead><tr>' + head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      rows.map(function (r) { return '<tr>' + r.map(function (c, i) { return '<td data-label="' + esc(head[i] || '') + '">' + c + '</td>'; }).join('') + '</tr>'; }).join('') +
+      '</tbody></table>';
+  }
+  function kv(c, pairs) { c.innerHTML = pairs.map(function (p) { return '<div><b>' + esc(p[0]) + '</b><span>' + p[1] + '</span></div>'; }).join(''); }
+  function rawTable(rows) {
+    var list = rows.filter(function (r) { return r.section === currentRaw; });
+    return list.length ? table(['Call', 'Arguments', 'Status', 'Raw return', 'Decoded'],
+      list.map(function (r) { return ['<span class="mono">' + esc(r.call) + '</span>', esc(r.args),
+        r.ok ? '<span class="ok">read</span>' : unv(r.detail),
+        r.raw ? '<span class="mono">' + esc(String(r.raw).slice(0, 80)) + (String(r.raw).length > 80 ? '…' : '') + '</span>' : '—',
+        r.decoded === null || r.decoded === undefined ? '—' : '<span class="mono">' + esc(decText2(r.decoded).slice(0, 120)) + '</span>']; })) : '<p class="note">No read in this section.</p>';
+  }
+  var currentRaw = '';
+
+  async function mapLimit(list, limit, fn) {
+    var out = new Array(list.length), i = 0;
+    async function worker() { while (true) { var idx = i++; if (idx >= list.length) return; out[idx] = await fn(list[idx], idx); } }
+    var ws2 = []; for (var k = 0; k < limit; k++) ws2.push(worker());
+    await Promise.all(ws2); return out;
+  }
+
+  // ── the single read of every reader, at one pinned block ───────────
+  async function readAll() {
+    var button = el('run');
+    if (button.disabled) return;
+    button.disabled = true;
+    el('sim-run').disabled = true;
+    S.reads = []; S.results = {}; S.sim = null;
+    var t = selfTest();
+    el('sel-pill').textContent = 'Selector self-test: ' + (t.ok ? 'passed' : 'FAILED');
+    el('sel-pill').className = 'pill ' + (t.ok ? 'ok' : 'bad');
+    if (!t.ok) {
+      el('status').textContent = 'Self-test failed (' + t.failed.map(function (c) { return c[0]; }).join(', ') + '): refusing to read.';
+      button.disabled = false; return;
+    }
+    S.at = new Date().toISOString();
+    el('status').textContent = 'Reading chain and block…';
+    var ch = await rpc('eth_chainId', []);
+    var bn = await rpc('eth_blockNumber', []);
+    if (!bn.ok) { el('pin-pill').textContent = 'Block: Unavailable'; button.disabled = false; return; }
+    S.block = parseInt(bn.result, 16);
+    var blk = await rpc('eth_getBlockByNumber', [tag(), false]);
+    S.blockTime = blk.ok && blk.result && blk.result.timestamp ? new Date(parseInt(blk.result.timestamp, 16) * 1000).toISOString() : null;
+    rec('Chain', 'eth_getBlockByNumber (block timestamp)', 'RPC', 'eth_getBlockByNumber', String(S.block), !!S.blockTime,
+      S.blockTime ? S.blockTime : (blk.ok ? 'no timestamp in the header' : blk.error));
+    S.results.chainId = ch.ok ? parseInt(ch.result, 16) : null;
+    rec('Chain', 'eth_chainId', 'RPC', 'eth_chainId', '', ch.ok, ch.ok ? 'chain ' + S.results.chainId : ch.error);
+    rec('Chain', 'eth_blockNumber', 'RPC', 'eth_blockNumber', '', true, 'block ' + S.block, '0x' + S.block.toString(16), S.block);
+    el('chain-pill').textContent = 'Chain: ' + (ch.ok ? S.results.chainId : 'Unavailable');
+    el('chain-pill').className = 'pill ' + (ch.ok && S.results.chainId === 1 ? 'ok' : 'bad');
+    el('pin-pill').textContent = 'Block: ' + S.block;
+    el('pin-pill').className = 'pill ok';
+    el('time-pill').textContent = 'Block time: ' + (S.blockTime ? utc(S.blockTime) : 'Unavailable');
+    el('time-pill').className = 'pill ' + (S.blockTime ? 'ok' : 'unv');
+    el('rpc-note').textContent = 'RPC: ' + RPC + ' — external public endpoint, read-only, no key and no wallet; override with ?rpc=https://… · local read time: ' + utc(S.at);
+
+    // 2. wiring and pointers
+    el('status').textContent = 'Reading connections and wiring…';
+    var W = S.results.wiring = {};
+    W.vaultBridge = await call('Wiring', 'creditBridge()', A.whale, 'creditBridge()', [], addr);
+    W.vaultOracle = await call('Wiring', 'oracle()', A.whale, 'oracle()', [], addr);
+    W.vaultNft = await call('Wiring', 'EWB_NFT_CONTRACT()', A.whale, 'EWB_NFT_CONTRACT()', [], addr);
+    W.vaultOwner = await call('Wiring', 'owner()', A.whale, 'owner()', [], addr);
+    W.vaultLockCount = await call('Wiring', 'lockCount()', A.whale, 'lockCount()', [], u);
+    W.vaultTiersLocked = await call('Wiring', 'tiersLocked()', A.whale, 'tiersLocked()', [], b);
+    W.bridgeVault = await call('Wiring', 'whaleVault()', A.bridge, 'whaleVault()', [], addr);
+    W.bridgeLtv = await call('Wiring', 'ltvBps()', A.bridge, 'ltvBps()', [], u);
+    W.bridgeBalance = await call('Wiring', 'bridgeBalance()', A.bridge, 'bridgeBalance()', [], u);
+    W.bridgeDeployed = await call('Wiring', 'totalBridgeDeployed()', A.bridge, 'totalBridgeDeployed()', [], u);
+    W.bridgePaused = await call('Wiring', 'paused()', A.bridge, 'paused()', [], b);
+    W.mintVaultWhale = await call('Wiring', 'whaleVault()', A.mintVault, 'whaleVault()', [], addr);
+    W.mintVaultBridge = await call('Wiring', 'creditBridge()', A.mintVault, 'creditBridge()', [], addr);
+    W.cloneLockCount = await call('Wiring', 'lockCount()', A.clone, 'lockCount()', [], u);
+    W.cloneFace = await call('Wiring', 'totalLockedFaceETH()', A.clone, 'totalLockedFaceETH()', [], u);
+    W.cloneBridge = await call('Wiring', 'creditBridge()', A.clone, 'creditBridge()', [], addr);
+    W.wethCfg = await call('Wiring', 'getReserveConfigurationData(WETH) · PoolDataProvider', A.dataProvider, 'getReserveConfigurationData(address)', [{ t: 'address', v: A.weth }], decCfg, A.weth);
+    W.usdcCfg = await call('Wiring', 'getReserveConfigurationData(USDC) · PoolDataProvider', A.dataProvider, 'getReserveConfigurationData(address)', [{ t: 'address', v: A.usdc }], decCfg, A.usdc);
+    W.wethTokens = await call('Wiring', 'getReserveTokensAddresses(WETH) · PoolDataProvider', A.dataProvider, 'getReserveTokensAddresses(address)', [{ t: 'address', v: A.weth }], decTokens3, A.weth);
+    W.usdcTokens = await call('Wiring', 'getReserveTokensAddresses(USDC) · PoolDataProvider', A.dataProvider, 'getReserveTokensAddresses(address)', [{ t: 'address', v: A.usdc }], decTokens3, A.usdc);
+    W.wethPrice = await call('Wiring', 'getAssetPrice(WETH) · AaveOracle', A.aaveOracle, 'getAssetPrice(address)', [{ t: 'address', v: A.weth }], u, A.weth);
+    W.usdcPrice = await call('Wiring', 'getAssetPrice(USDC) · AaveOracle', A.aaveOracle, 'getAssetPrice(address)', [{ t: 'address', v: A.usdc }], u, A.usdc);
+
+    // 3b. every reserve and its liquidation threshold
+    el('status').textContent = 'Reading every Aave reserve and its liquidation threshold…';
+    var RS = S.results.reserves = { tokens: [], rows: [] };
+    var tlist = await call('Reserves', 'getAllReservesTokens() · PoolDataProvider', A.dataProvider,
+      'getAllReservesTokens()', [], decTokenList);
+    if (tlist.ok) {
+      RS.tokens = tlist.value;
+      RS.rows = await mapLimit(tlist.value, 6, async function (tok) {
+        var cfg = await call('Reserves', 'getReserveConfigurationData(' + tok.symbol + ') · PoolDataProvider', A.dataProvider,
+          'getReserveConfigurationData(address)', [{ t: 'address', v: tok.address }], decCfg, tok.address);
+        var price = await call('Reserves', 'getAssetPrice(' + tok.symbol + ') · AaveOracle', A.aaveOracle,
+          'getAssetPrice(address)', [{ t: 'address', v: tok.address }], u, tok.address);
+        return { symbol: tok.symbol, address: tok.address, cfg: cfg, price: price };
+      });
+    }
+
+    // 4. accounts, collateral, debt and delegation
+    el('status').textContent = 'Reading the three accounts…';
+    var AC = S.results.accounts = {};
+    for (var i = 0; i < ACCOUNTS.length; i++) {
+      var n = ACCOUNTS[i][0], a = ACCOUNTS[i][1];
+      var r = { address: a };
+      r.acct = await call('Accounts', 'getUserAccountData(' + n + ')', A.pool, 'getUserAccountData(address)', [{ t: 'address', v: a }], decAcct, a);
+      r.aweth = await call('Accounts', 'aEthWETH.balanceOf(' + n + ')', A.aweth, 'balanceOf(address)', [{ t: 'address', v: a }], u, a);
+      r.weth = await call('Accounts', 'WETH.balanceOf(' + n + ')', A.weth, 'balanceOf(address)', [{ t: 'address', v: a }], u, a);
+      r.usdc = await call('Accounts', 'USDC.balanceOf(' + n + ')', A.usdc, 'balanceOf(address)', [{ t: 'address', v: a }], u, a);
+      r.usdcDebt = await call('Accounts', 'USDC debt balanceOf(' + n + ')', A.usdcDebt, 'balanceOf(address)', [{ t: 'address', v: a }], u, a);
+      r.wethDebt = await call('Accounts', 'WETH debt balanceOf(' + n + ')', A.wethDebt, 'balanceOf(address)', [{ t: 'address', v: a }], u, a);
+      AC[n] = r;
+    }
+    var D = S.results.delegation = {};
+    for (var p1 = 0; p1 < ACCOUNTS.length; p1++) {
+      for (var p2 = 0; p2 < ACCOUNTS.length; p2++) {
+        if (p1 === p2) continue;
+        var key = ACCOUNTS[p1][0] + ' → ' + ACCOUNTS[p2][0];
+        D['USDC ' + key] = await call('Delegation', 'borrowAllowance(' + key + ') · USDC debt', A.usdcDebt,
+          'borrowAllowance(address,address)', [{ t: 'address', v: ACCOUNTS[p1][1] }, { t: 'address', v: ACCOUNTS[p2][1] }], u,
+          ACCOUNTS[p1][1] + ', ' + ACCOUNTS[p2][1]);
+        D['WETH ' + key] = await call('Delegation', 'borrowAllowance(' + key + ') · WETH debt', A.wethDebt,
+          'borrowAllowance(address,address)', [{ t: 'address', v: ACCOUNTS[p1][1] }, { t: 'address', v: ACCOUNTS[p2][1] }], u,
+          ACCOUNTS[p1][1] + ', ' + ACCOUNTS[p2][1]);
+      }
+    }
+
+    // 4. oracles and valuation
+    el('status').textContent = 'Reading the oracles and valuation…';
+    var V = S.results.valuation = {};
+    V.floor = await call('Oracles', 'getFloorPriceETH()', A.oracle, 'getFloorPriceETH()', [], u);
+    V.ethUsd = await call('Oracles', 'getETHUSDPrice()', A.oracle, 'getETHUSDPrice()', [], u);
+    V.manual = await call('Oracles', 'manualFloorETH()', A.oracle, 'manualFloorETH()', [], u);
+    V.manualAt = await call('Oracles', 'manualFloorSetAt()', A.oracle, 'manualFloorSetAt()', [], u);
+    V.owner = await call('Oracles', 'owner()', A.oracle, 'owner()', [], addr);
+    V.nft = await call('Oracles', 'EWB_NFT_CONTRACT()', A.nft, 'ownerOf(uint256)', [{ t: 'uint256', v: 1 }], addr);
+    V.supply = await call('Oracles', 'NFT totalSupply()', A.nft, 'totalSupply()', [], u);
+    V.pool = await call('Oracles', 'NFT tokenPoolCount()', A.nft, 'tokenPoolCount()', [], u);
+
+    // 5. the unminted rights locks (both vaults)
+    el('status').textContent = 'Reading the unminted rights locks…';
+    var L = S.results.locks = { vaults: [], ids: [] };
+    var idSeen = {};
+    for (var vi = 0; vi < 2; vi++) {
+      var vn = vi === 0 ? 'EWBWhaleVault' : 'EWBWhaleVaultV2 clone';
+      var va = vi === 0 ? A.whale : A.clone;
+      var cnt = vi === 0 ? W.vaultLockCount : W.cloneLockCount;
+      var recs = [];
+      if (cnt.ok) {
+        var nn = Number(cnt.value); if (nn > 200) nn = 200;
+        for (var li = 1; li <= nn; li++) {
+          var lk = await call('Locks', 'getLock(uint256) · ' + vn, va, 'getLock(uint256)', [{ t: 'uint256', v: li }], decLock, String(li));
+          var fv = await call('Locks', 'getLockFaceValueETH(uint256) · ' + vn, va, 'getLockFaceValueETH(uint256)', [{ t: 'uint256', v: li }], u, String(li));
+          if (lk.ok) {
+            lk.value.tokenIds.forEach(function (tid) { var s = tid.toString(); if (!idSeen[s]) { idSeen[s] = true; L.ids.push(tid); } });
+          }
+          recs.push({ vault: vn, address: va, id: li, lock: lk, face: fv });
+        }
+      }
+      L.vaults.push({ name: vn, address: va, count: cnt, records: recs });
+    }
+    L.ids.sort(function (a, b) { return a < b ? -1 : a > b ? 1 : 0; });
+    var T = S.results.tokens = [];
+    for (var ti = 0; ti < L.ids.length; ti++) {
+      var tid2 = L.ids[ti];
+      var row = { id: tid2, owner: null, links: [] };
+      row.owner = await call('Token IDs', 'ownerOf(uint256)', A.nft, 'ownerOf(uint256)', [{ t: 'uint256', v: tid2 }], addr, tid2.toString());
+      for (var vj = 0; vj < 2; vj++) {
+        var vvn = vj === 0 ? 'EWBWhaleVault' : 'EWBWhaleVaultV2 clone';
+        var vva = vj === 0 ? A.whale : A.clone;
+        var tl = await call('Token IDs', 'tokenIdToLockId(uint256) · ' + vvn, vva, 'tokenIdToLockId(uint256)', [{ t: 'uint256', v: tid2 }], u, tid2.toString());
+        var lkd = await call('Token IDs', 'isMintingRightLocked(uint256) · ' + vvn, vva, 'isMintingRightLocked(uint256)', [{ t: 'uint256', v: tid2 }], b, tid2.toString());
+        row.links.push({ vault: vvn, toLock: tl, locked: lkd });
+      }
+      T.push(row);
+    }
+
+    renderAll();
+    button.disabled = false;
+    el('sim-run').disabled = false;
+  }
+
+  // ── the seven gates, from the same shared reads ───────────────────
+  function gates() {
+    var g = [], R = S.results, W = R.wiring || {};
+    var ch = R.chainId, ob = el('onbehalf').value, caller = el('caller').value;
+    g.push({ n: 1, name: 'Connected account and Ethereum chain', need: 'chain id 1 and a pinned block',
+      got: S.block ? 'chain ' + (ch === null ? 'Unavailable' : ch) + ', block ' + S.block + (S.blockTime ? ' (' + utc(S.blockTime) + ')' : '') : 'Unavailable',
+      state: (S.block && ch === 1) ? 'pass' : ((ch === null || !S.block) ? 'open' : 'fail') });
+    g.push({ n: 2, name: 'User confirmation', need: 'a person confirms the delegatee, amount and deadline',
+      got: 'No read: a confirmation is not on chain', state: 'open' });
+    var a3 = R.accounts && R.accounts[ob];
+    var s3 = 'open', t3 = 'Unavailable';
+    if (a3 && a3.acct && a3.acct.ok) {
+      var col = a3.acct.value.collateral;
+      s3 = col > 0n ? 'pass' : 'fail';
+      t3 = 'collateral ' + units(col, 8) + ' USD' + (col === 0n ? ' — a read zero' : '') +
+        (a3.aweth && a3.aweth.ok ? ' · aEthWETH ' + units(a3.aweth.value, 18) : ' · aEthWETH ' + unv(a3.aweth ? a3.aweth.error : 'not read'));
+    } else t3 = unv(a3 && a3.acct ? a3.acct.error : 'account data not read') + ' — the gate stays open, not failed';
+    g.push({ n: 3, name: 'Eligible collateral on the account named as onBehalfOf (' + ob + ')',
+      need: 'collateral > 0 on that account at the pinned block (a read; read 0 fails, unavailable stays open)', got: t3, state: s3 });
+    var s4, t4;
+    if (caller === ob) { s4 = 'pass'; t4 = 'the same account borrows for itself (' + ob + ') — Aave consults no delegation'; }
+    else {
+      var pair = 'USDC ' + ob + ' → ' + caller;
+      var d4 = R.delegation && R.delegation[pair];
+      if (!d4 || !d4.ok) { s4 = 'open'; t4 = pair + ': ' + unv(d4 ? d4.error : 'borrowAllowance not read') + ' — the gate stays open, not failed'; }
+      else if (d4.value >= TARGET_USDC) { s4 = 'pass'; t4 = pair + ': borrowAllowance ' + units(d4.value, 6) + ' USDC ≥ the 5,000 USDC target'; }
+      else { s4 = 'fail'; t4 = pair + ': borrowAllowance ' + units(d4.value, 6) + ' USDC' + (d4.value === 0n ? ' — a read zero' : '') + ' is below the 5,000 USDC target'; }
+    }
+    g.push({ n: 4, name: 'Credit delegation covers the draw, where caller ≠ onBehalfOf',
+      need: 'borrowAllowance(onBehalfOf, caller) ≥ 5,000 USDC; not needed when the account borrows for itself', got: t4, state: s4 });
+    var s5 = 'open', t5 = 'Unavailable';
+    var usdcPrice = R.valuation && R.valuation.usdcPrice;
+    if (a3 && a3.acct && a3.acct.ok && usdcPrice && usdcPrice.ok) {
+      var targetBase = (TARGET_USDC * usdcPrice.value) / 1000000n;
+      var avail = a3.acct.value.available;
+      s5 = avail >= targetBase ? 'pass' : 'fail';
+      t5 = 'available ' + units(avail, 8) + ' USD base vs the target ' + units(targetBase, 8) + ' USD base (5,000 USDC at ' +
+        units(usdcPrice.value, 8) + ' USD)' + (avail === 0n ? ' — a read zero' : '');
+    } else t5 = 'account ' + (a3 && a3.acct && a3.acct.ok ? 'read' : unv(a3 && a3.acct ? a3.acct.error : 'not read')) +
+      ' · USDC price ' + (usdcPrice && usdcPrice.ok ? units(usdcPrice.value, 8) + ' USD' : unv(usdcPrice ? usdcPrice.error : 'not read')) +
+      ' — the gate stays open, not failed';
+    g.push({ n: 5, name: 'Requested amount within capacity (' + ob + ')',
+      need: 'available borrow in Aave base currency ≥ 5,000 USDC converted at the pinned block', got: t5, state: s5 });
+    var wcfg = W.wethCfg, hfTxt = unv(a3 && a3.acct ? a3.acct.error : 'health factor not read') + ' · draw not simulated';
+    if (a3 && a3.acct && a3.acct.ok) {
+      var hf = a3.acct.value.health;
+      hfTxt = 'health factor ' + (hf > (1n << 200n) ? '∞ (no debt)' : units(hf, 18));
+      hfTxt += wcfg && wcfg.ok ? ' · WETH reserve LTV ' + wcfg.value.ltv + ' bps, threshold ' + wcfg.value.threshold +
+        ' bps, active ' + wcfg.value.active + ', frozen ' + wcfg.value.frozen : ' · WETH reserve ' + unv(wcfg ? wcfg.error : 'not read');
+      hfTxt += ' · draw not simulated';
+    }
+    g.push({ n: 6, name: 'Health factor and reserve constraints', need: 'health factor above the 1.5 project floor and the reserve usable', got: hfTxt, state: 'open' });
+    var s7 = 'open', t7 = 'Not simulated yet: enter a USDC amount and press Simulate the draw';
+    if (S.sim) {
+      var sim = S.sim;
+      var gasTxt = sim.estimate.ok ? 'eth_estimateGas ' + esc(String(sim.estimate.value)) + ' gas' : 'eth_estimateGas ' + unv(sim.estimate.error);
+      var hfTxt2 = sim.hf.ok ? 'projected health factor ' + esc(units(sim.hf.value, 18)) : 'projected health factor ' + unv(sim.hf.error);
+      t7 = gasTxt + ' · ' + hfTxt2 + ' — ' + esc(sim.amount) + ' USDC from ' + esc(sim.caller) + ' on ' + esc(sim.ob) +
+        ' · block ' + esc(String(sim.block)) + ' · ' + esc(utc(sim.at)) + ' · Pool ' + ad(A.pool);
+      if (!sim.estimate.ok || !sim.hf.ok) s7 = 'open';
+      else s7 = sim.hf.value >= 1500000000000000000n ? 'pass' : 'fail';
+    }
+    g.push({ n: 7, name: 'Borrow simulation and gas estimate', need: 'eth_estimateGas with the draw, and a projected health factor', got: t7, state: s7 });
+    return g;
+  }
+
+  function renderAll() {
+    var G = gates();
+    var fails = G.filter(function (x) { return x.state === 'fail'; }).length;
+    var opens = G.filter(function (x) { return x.state === 'open'; }).length;
+    var okN = S.reads.filter(function (r) { return r.ok; }).length;
+    var badN = S.reads.filter(function (r) { return !r.ok; }).length;
+    var verdict = fails ? 'NOT READY' : (opens ? 'INCOMPLETE' : 'READY');
+    el('verdict').textContent = 'Verdict: ' + verdict + ' — ' + fails + ' gate(s) failed, ' + opens + ' open';
+    el('verdict').className = 'verdict ' + (fails ? 'bad' : (opens ? 'unv' : 'ok'));
+    el('status').textContent = 'Read complete at block ' + S.block + ' — ' + utc(S.at) + '. ' + okN + ' read(s) answered, ' + badN + ' unavailable.';
+
+    // 1. overview
+    kv(el('ov-kv'), [
+      ['Chain', S.results.chainId === 1 ? '<span class="ok">Ethereum Mainnet (chain 1)</span>' : unv('chain ' + S.results.chainId)],
+      ['Pinned block', esc(String(S.block)) + ' (' + esc(utc(S.blockTime)) + ')'],
+      ['Local read time', esc(utc(S.at))],
+      ['Reads answered', '<span class="ok">' + okN + '</span>'],
+      ['Reads unavailable', badN ? '<span class="unv">' + badN + '</span>' : '0'],
+      ['Gates', '<span class="bad">' + fails + ' fail</span> · <span class="unv">' + opens + ' open</span> · <span class="ok">' + (G.length - fails - opens) + ' pass</span>'],
+      ['Shared data layer', esc(S.reads.length + ' read(s) at block ' + S.block + '; every section below draws from it')],
+      ['RPC', esc(RPC)],
+      ['Master panel', esc('EWB Stack Panel — one page, one read, all readers')]
+    ]);
+
+    // 2. wiring
+    var W = S.results.wiring || {};
+    function cmp(key, want) {
+      var r = W[key];
+      if (!r || !r.ok) return unv(r ? r.error : 'not read');
+      return ad(r.value) + ' — ' + (r.value === want ? '<span class="ok">matches the record</span>' : '<span class="bad">does not match the record ' + ad(want) + '</span>');
+    }
+    var wrows = [
+      ['WhaleVault.creditBridge()', cmp('vaultBridge', A.bridge), ad(A.whale)],
+      ['WhaleVault.oracle()', W.vaultOracle && W.vaultOracle.ok ? ad(W.vaultOracle.value) : unv(W.vaultOracle ? W.vaultOracle.error : 'not read'), ad(A.whale)],
+      ['WhaleVault.EWB_NFT_CONTRACT()', cmp('vaultNft', A.nft), ad(A.whale)],
+      ['WhaleVault.owner()', W.vaultOwner && W.vaultOwner.ok ? ad(W.vaultOwner.value) + (W.vaultOwner.value === A.owner ? ' — <span class="ok">the owner wallet</span>' : ' — <span class="bad">not the owner wallet</span>') : unv(W.vaultOwner ? W.vaultOwner.error : 'not read'), ad(A.whale)],
+      ['WhaleVault.lockCount()', W.vaultLockCount && W.vaultLockCount.ok ? esc(W.vaultLockCount.value.toString()) : unv(W.vaultLockCount ? W.vaultLockCount.error : 'not read'), ad(A.whale)],
+      ['WhaleVault.tiersLocked()', W.vaultTiersLocked && W.vaultTiersLocked.ok ? String(W.vaultTiersLocked.value) : unv(W.vaultTiersLocked ? W.vaultTiersLocked.error : 'not read'), ad(A.whale)],
+      ['CreditBridge.whaleVault()', cmp('bridgeVault', A.whale), ad(A.bridge)],
+      ['CreditBridge.ltvBps()', W.bridgeLtv && W.bridgeLtv.ok ? esc(W.bridgeLtv.value.toString()) + ' bps' : unv(W.bridgeLtv ? W.bridgeLtv.error : 'not read'), ad(A.bridge)],
+      ['CreditBridge.bridgeBalance()', W.bridgeBalance && W.bridgeBalance.ok ? esc(units(W.bridgeBalance.value, 18)) + ' ETH' : unv(W.bridgeBalance ? W.bridgeBalance.error : 'not read'), ad(A.bridge)],
+      ['CreditBridge.totalBridgeDeployed()', W.bridgeDeployed && W.bridgeDeployed.ok ? esc(units(W.bridgeDeployed.value, 18)) + ' ETH' : unv(W.bridgeDeployed ? W.bridgeDeployed.error : 'not read'), ad(A.bridge)],
+      ['CreditBridge.paused()', W.bridgePaused && W.bridgePaused.ok ? String(W.bridgePaused.value) : unv(W.bridgePaused ? W.bridgePaused.error : 'not read'), ad(A.bridge)],
+      ['MintingRightsVault.whaleVault()', cmp('mintVaultWhale', A.whale), ad(A.mintVault)],
+      ['MintingRightsVault.creditBridge()', W.mintVaultBridge && W.mintVaultBridge.ok ? ad(W.mintVaultBridge.value) : unv(W.mintVaultBridge ? W.mintVaultBridge.error : 'not read'), ad(A.mintVault)],
+      ['WhaleVaultV2 clone.lockCount()', W.cloneLockCount && W.cloneLockCount.ok ? esc(W.cloneLockCount.value.toString()) + ' — no verified source' : unv(W.cloneLockCount ? W.cloneLockCount.error : 'not read'), ad(A.clone)],
+      ['WhaleVaultV2 clone.totalLockedFaceETH()', W.cloneFace && W.cloneFace.ok ? esc(units(W.cloneFace.value, 18)) + ' ETH' : unv(W.cloneFace ? W.cloneFace.error : 'not read'), ad(A.clone)],
+      ['WhaleVaultV2 clone.creditBridge()', W.cloneBridge && W.cloneBridge.ok ? ad(W.cloneBridge.value) : unv(W.cloneBridge ? W.cloneBridge.error : 'not read'), ad(A.clone)],
+      ['PoolDataProvider.getReserveConfigurationData(WETH)', cfgTxt(W.wethCfg), ad(A.dataProvider)],
+      ['PoolDataProvider.getReserveConfigurationData(USDC)', cfgTxt(W.usdcCfg), ad(A.dataProvider)],
+      ['AaveOracle.getAssetPrice(WETH)', W.wethPrice && W.wethPrice.ok ? esc(units(W.wethPrice.value, 8)) + ' USD' : unv(W.wethPrice ? W.wethPrice.error : 'not read'), ad(A.aaveOracle)],
+      ['AaveOracle.getAssetPrice(USDC)', W.usdcPrice && W.usdcPrice.ok ? esc(units(W.usdcPrice.value, 8)) + ' USD' : unv(W.usdcPrice ? W.usdcPrice.error : 'not read'), ad(A.aaveOracle)]
+    ];
+    el('wire-wrap').innerHTML = table(['Call', 'Value', 'Source contract'], wrows);
+
+    // 3. tokens and reserves
+    var trows = [
+      ['WETH', ad(A.weth), W.wethCfg && W.wethCfg.ok ? 'decimals ' + W.wethCfg.value.decimals + ', LTV ' + W.wethCfg.value.ltv + ' bps, threshold ' + W.wethCfg.value.threshold + ' bps, bonus ' + W.wethCfg.value.bonus + ' bps, factor ' + W.wethCfg.value.factor + ' bps, collateral ' + W.wethCfg.value.usage + ', borrowing ' + W.wethCfg.value.borrowing + ', active ' + W.wethCfg.value.active + ', frozen ' + W.wethCfg.value.frozen : unv(W.wethCfg ? W.wethCfg.error : 'not read'),
+        W.wethTokens && W.wethTokens.ok ? 'aToken ' + ad(W.wethTokens.value.aToken) + ' · variable debt ' + ad(W.wethTokens.value.variableDebt) + ' · stable debt ' + ad(W.wethTokens.value.stableDebt) : unv(W.wethTokens ? W.wethTokens.error : 'not read'),
+        W.wethPrice && W.wethPrice.ok ? esc(units(W.wethPrice.value, 8)) + ' USD' : unv(W.wethPrice ? W.wethPrice.error : 'not read')],
+      ['USDC', ad(A.usdc), W.usdcCfg && W.usdcCfg.ok ? 'decimals ' + W.usdcCfg.value.decimals + ', LTV ' + W.usdcCfg.value.ltv + ' bps, threshold ' + W.usdcCfg.value.threshold + ' bps, bonus ' + W.usdcCfg.value.bonus + ' bps, factor ' + W.usdcCfg.value.factor + ' bps, collateral ' + W.usdcCfg.value.usage + ', borrowing ' + W.usdcCfg.value.borrowing + ', active ' + W.usdcCfg.value.active + ', frozen ' + W.usdcCfg.value.frozen : unv(W.usdcCfg ? W.usdcCfg.error : 'not read'),
+        W.usdcTokens && W.usdcTokens.ok ? 'aToken ' + ad(W.usdcTokens.value.aToken) + ' · variable debt ' + ad(W.usdcTokens.value.variableDebt) + ' · stable debt ' + ad(W.usdcTokens.value.stableDebt) : unv(W.usdcTokens ? W.usdcTokens.error : 'not read'),
+        W.usdcPrice && W.usdcPrice.ok ? esc(units(W.usdcPrice.value, 8)) + ' USD' : unv(W.usdcPrice ? W.usdcPrice.error : 'not read')]
+    ];
+    el('tok-wrap').innerHTML = table(['Token', 'Address', 'Reserve configuration (PoolDataProvider)', 'Reserve tokens (aToken and debt)', 'AaveOracle price'], trows);
+
+    // 3b. every reserve and its liquidation threshold
+    var RS = S.results.reserves;
+    if (!RS || !RS.tokens || !RS.tokens.length) {
+      el('res-wrap').innerHTML = '<p class="note">All reserves not read yet. Press Read Mainnet: getAllReservesTokens() on the Pool Data Provider lists every reserve and each one\'s liquidation threshold is read at the pinned block.</p>';
+    } else {
+      el('res-wrap').innerHTML =
+        '<p class="note">' + esc(String(RS.rows.length)) + ' reserve(s) read from getAllReservesTokens() at block ' + esc(String(S.block)) +
+        '. The liquidation threshold is the share of collateral value that counts as cover, in basis points (8,400 bps = 84%). Every row is a read at the same pinned block.</p>' +
+        table(['Reserve', 'Token address', 'Liquidation threshold', 'LTV', 'Liquidation bonus', 'Collateral', 'Borrowing', 'Active', 'Frozen', 'AaveOracle price'],
+          RS.rows.map(function (r) {
+            var c = r.cfg && r.cfg.ok ? r.cfg.value : null;
+            var noCfg = unv(r.cfg ? r.cfg.error : 'not read');
+            return [
+              '<span class="mono">' + esc(r.symbol) + '</span>',
+              ad(r.address),
+              c ? esc(units(c.threshold, 2)) + '% <span class="muted">(' + esc(c.threshold.toString()) + ' bps)</span>' : noCfg,
+              c ? esc(units(c.ltv, 2)) + '% <span class="muted">(' + esc(c.ltv.toString()) + ' bps)</span>' : noCfg,
+              c ? esc(units(c.bonus, 2)) + '% <span class="muted">(' + esc(c.bonus.toString()) + ' bps)</span>' : noCfg,
+              c ? String(c.usage) : noCfg,
+              c ? String(c.borrowing) : noCfg,
+              c ? String(c.active) : noCfg,
+              c ? String(c.frozen) : noCfg,
+              r.price && r.price.ok ? esc(units(r.price.value, 8)) + ' USD' : unv(r.price ? r.price.error : 'not read')
+            ];
+          }));
+    }
+    rawFor('Reserves', 'res-raw');
+
+    // 4. Aave market
+    var arows = [
+      ['Aave V3 Pool', ad(A.pool), 'getUserAccountData on the three accounts (section 8)'],
+      ['Aave Protocol Data Provider', ad(A.dataProvider), 'getReserveConfigurationData and getReserveTokensAddresses for WETH and USDC'],
+      ['AaveOracle', ad(A.aaveOracle), W.wethPrice && W.wethPrice.ok ? 'WETH ' + esc(units(W.wethPrice.value, 8)) + ' USD' : unv(W.wethPrice ? W.wethPrice.error : 'not read')],
+      ['aWETH', ad(A.aweth), 'balanceOf for the three accounts (section 8)'],
+      ['USDC variable debt token', ad(A.usdcDebt), 'balanceOf and borrowAllowance (sections 8 and 9)'],
+      ['WETH variable debt token', ad(A.wethDebt), 'balanceOf and borrowAllowance (sections 8 and 9)']
+    ];
+    el('aave-wrap').innerHTML = table(['Contract', 'Address', 'Read'], arows);
+
+    // 5. oracles and valuation
+    var V = S.results.valuation || {};
+    var orows = [
+      ['getFloorPriceETH()', V.floor && V.floor.ok ? esc(units(V.floor.value, 18)) + ' ETH' : unv(V.floor ? V.floor.error : 'not read'), 'the EWB oracle floor; an ask, not a bid'],
+      ['getETHUSDPrice()', V.ethUsd && V.ethUsd.ok ? esc(units(V.ethUsd.value, 18)) + ' USD' : unv(V.ethUsd ? V.ethUsd.error : 'not read'), 'the price the project oracle reports'],
+      ['manualFloorETH()', V.manual && V.manual.ok ? esc(units(V.manual.value, 18)) + ' ETH' : unv(V.manual ? V.manual.error : 'not read'), 'the manual floor constant'],
+      ['manualFloorSetAt()', V.manualAt && V.manualAt.ok ? esc(V.manualAt.value.toString()) : unv(V.manualAt ? V.manualAt.error : 'not read'), 'unix time; compare with the block timestamp separately'],
+      ['EWB oracle owner()', V.owner && V.owner.ok ? ad(V.owner.value) : unv(V.owner ? V.owner.error : 'not read'), 'who may call setManualFloor'],
+      ['EWB NFT totalSupply()', V.supply && V.supply.ok ? esc(V.supply.value.toString()) : unv(V.supply ? V.supply.error : 'not read'), 'minted supply, not a valuation'],
+      ['EWB NFT tokenPoolCount()', V.pool && V.pool.ok ? esc(V.pool.value.toString()) : unv(V.pool ? V.pool.error : 'not read'), 'the pool of IDs still available, not a valuation'],
+      ['AaveOracle WETH price', W.wethPrice && W.wethPrice.ok ? esc(units(W.wethPrice.value, 8)) + ' USD' : unv(W.wethPrice ? W.wethPrice.error : 'not read'), 'Aave base currency, 8 decimals'],
+      ['AaveOracle USDC price', W.usdcPrice && W.usdcPrice.ok ? esc(units(W.usdcPrice.value, 8)) + ' USD' : unv(W.usdcPrice ? W.usdcPrice.error : 'not read'), 'Aave base currency, 8 decimals']
+    ];
+    el('oracle-wrap').innerHTML = table(['Valuation read', 'Value', 'Note'], orows);
+
+    // 6. locks
+    var L = S.results.locks || { vaults: [] };
+    var lout = '';
+    L.vaults.forEach(function (v) {
+      lout += '<h3>' + esc(v.name) + ' · ' + ad(v.address) + '</h3>';
+      if (!v.count || !v.count.ok) { lout += '<p class="note unv">lockCount Unavailable: ' + esc(v.count ? v.count.error : 'not read') + '</p>'; return; }
+      if (!v.records.length) { lout += '<p class="note">lockCount read ' + esc(v.count.value.toString()) + ' — no lock records on this vault.</p>'; return; }
+      lout += table(['Lock ID', 'Token IDs (getLock)', 'Face (getLockFaceValueETH)', 'Face in getLock', 'Active', 'Expires at', 'Purpose'],
+        v.records.map(function (r) {
+          return ['<span class="mono">' + r.id + '</span>',
+            r.lock.ok ? r.lock.value.tokenIds.map(function (t) { return '<span class="mono">' + esc(t.toString()) + '</span>'; }).join('<br>') : unv(r.lock.error),
+            r.face.ok ? esc(units(r.face.value, 18)) + ' ETH' : unv(r.face.error),
+            r.lock.ok ? esc(units(r.lock.value.faceValueETH, 18)) + ' ETH' : '—',
+            r.lock.ok ? String(r.lock.value.active) : '—',
+            r.lock.ok ? (r.lock.value.expiresAt === 0n ? '0 (no expiry)' : esc(r.lock.value.expiresAt.toString())) : '—',
+            r.lock.ok ? esc(r.lock.value.purpose || '—') : '—'];
+        }));
+    });
+    el('lock-wrap').innerHTML = lout || '<p class="note">Not read yet.</p>';
+
+    // 7. token IDs
+    var T2 = S.results.tokens || [];
+    el('id-wrap').innerHTML = '<p class="note">NFT totalSupply() ' + (V.supply && V.supply.ok ? esc(V.supply.value.toString()) : unv(V.supply ? V.supply.error : 'not read')) +
+      ' · tokenPoolCount() ' + (V.pool && V.pool.ok ? esc(V.pool.value.toString()) : unv(V.pool ? V.pool.error : 'not read')) +
+      ' · token IDs held in lock records: ' + esc(T2.length ? T2.map(function (t) { return t.id.toString(); }).join(', ') : 'none read from getLock') + '</p>' +
+      (T2.length ? table(['Token ID', 'NFT contract', 'Owner (ownerOf)'].concat(['EWBWhaleVault tokenIdToLockId', 'EWBWhaleVault isMintingRightLocked', 'WhaleVaultV2 clone tokenIdToLockId', 'WhaleVaultV2 clone isMintingRightLocked', 'Confirmed link']),
+        T2.map(function (t) {
+          function lc(l) {
+            var lines = [];
+            lines.push(l.toLock.ok ? 'tokenIdToLockId ' + esc(l.toLock.value.toString()) : unv(l.toLock.error));
+            lines.push(l.locked.ok ? 'isMintingRightLocked ' + (l.locked.value ? 'true' : 'false') : unv(l.locked.error));
+            return lines.join('<br>');
+          }
+          var a = t.links[0], b2 = t.links[1];
+          var lst = L.vaults[1] && L.vaults[1].records.find(function (r) { return r.lock.ok && r.lock.value.tokenIds.some(function (x) { return x === t.id; }); });
+          var confirmed = a && a.toLock.ok && a.locked.ok && a.toLock.value === 2n && a.locked.value === true && !!lst;
+          return ['<span class="mono">' + esc(t.id.toString()) + '</span>', ad(A.nft),
+            t.owner.ok ? ad(t.owner.value) : unv(t.owner.error), lc(a), lc(b2),
+            confirmed ? '<span class="ok">confirmed link</span>' : '<span class="unv">not confirmed</span>'];
+        })) : '<p class="note">No token IDs are listed in the lock records read above.</p>');
+
+    // 8. accounts
+    el('acct-wrap').innerHTML = table(['Account', 'Collateral (USD)', 'Debt (USD)', 'Available (USD)', 'Threshold', 'LTV', 'Health factor', 'aEthWETH', 'WETH', 'USDC', 'USDC debt', 'WETH debt'],
+      ACCOUNTS.map(function (x) {
+        var a = S.results.accounts[x[0]];
+        return [esc(x[0]) + '<br>' + ad(a.address),
+          a.acct.ok ? esc(units(a.acct.value.collateral, 8)) + ' USD' : unv(a.acct.error),
+          a.acct.ok ? esc(units(a.acct.value.debt, 8)) + ' USD' : unv(a.acct.error),
+          a.acct.ok ? esc(units(a.acct.value.available, 8)) + ' USD' : unv(a.acct.error),
+          a.acct.ok ? esc(a.acct.value.threshold.toString()) + ' bps' : unv(a.acct.error),
+          a.acct.ok ? esc(a.acct.value.ltv.toString()) + ' bps' : unv(a.acct.error),
+          a.acct.ok ? (a.acct.value.health > (1n << 200n) ? '∞ (no debt)' : esc(units(a.acct.value.health, 18))) : unv(a.acct.error),
+          a.aweth.ok ? esc(units(a.aweth.value, 18)) : unv(a.aweth.error),
+          a.weth.ok ? esc(units(a.weth.value, 18)) : unv(a.weth.error),
+          a.usdc.ok ? esc(a.usdc.value.toString()) + ' (6 dec)' : unv(a.usdc.error),
+          a.usdcDebt.ok ? esc(a.usdcDebt.value.toString()) : unv(a.usdcDebt.error),
+          a.wethDebt.ok ? esc(units(a.wethDebt.value, 18)) : unv(a.wethDebt.error)];
+      }));
+
+    // 9. delegation
+    var D2 = S.results.delegation || {};
+    el('del-wrap').innerHTML = table(['Delegation (borrowAllowance)', 'Value'],
+      Object.keys(D2).map(function (k) {
+        var d = D2[k];
+        return [esc(k), d.ok ? esc(d.value.toString()) + ' (raw units)' + (d.value === 0n ? ' — <span class="bad">no delegation</span>' : '') : unv(d.error)];
+      }));
+
+    // 10. gates
+    el('gate-wrap').innerHTML = table(['Gate', 'What it needs', 'Read at block ' + S.block, 'Status'],
+      G.map(function (x) {
+        var s = x.state === 'pass' ? '<span class="ok">PASS</span>' : (x.state === 'fail' ? '<span class="bad">FAIL</span>' : '<span class="unv">OPEN</span>');
+        return [x.n + '. ' + esc(x.name), esc(x.need), x.got, s];
+      }));
+
+    // raw details per section
+    function rawFor(sec, target) {
+      var rows = S.reads.filter(function (r) { return r.section === sec; });
+      el(target).innerHTML = rows.length ? table(['Call', 'Arguments', 'Status', 'Raw return', 'Decoded'],
+        rows.map(function (r) {
+          return ['<span class="mono">' + esc(r.call) + '</span>', esc(r.args), r.ok ? '<span class="ok">read</span>' : unv(r.detail),
+            r.raw ? '<span class="mono">' + esc(String(r.raw).slice(0, 140)) + (String(r.raw).length > 140 ? '…' : '') + '</span>' : '—',
+            r.decoded === null || r.decoded === undefined ? '—' : '<span class="mono">' + esc(decText2(r.decoded).slice(0, 200)) + '</span>'];
+        })) : '<p class="note">No read in this section.</p>';
+    }
+    rawFor('Wiring', 'wire-raw'); rawFor('Accounts', 'acct-raw'); rawFor('Delegation', 'del-raw');
+    rawFor('Oracles', 'oracle-raw'); rawFor('Locks', 'lock-raw'); rawFor('Token IDs', 'id-raw');
+    el('tok-raw').innerHTML = el('aave-raw').innerHTML = '<p class="note">WETH, USDC, the Pool, Data Provider, aWETH and the debt tokens are the Wiring and Accounts reads above; every raw return is in those two lists.</p>';
+
+    // 12. audit
+    kv(el('aud-kv'), [
+      ['Run', esc('block ' + S.block + ' — ' + utc(S.at) + ' (' + utc(S.blockTime) + ')')],
+      ['Reads', esc(String(S.reads.length)) + ' — <span class="ok">' + okN + ' answered</span>' + (badN ? ' · <span class="unv">' + badN + ' unavailable</span>' : '')],
+      ['Verdict', fails ? '<span class="bad">NOT READY</span>' : (opens ? '<span class="unv">INCOMPLETE</span>' : '<span class="ok">READY</span>')],
+      ['Execution', 'read-only: no transaction, no signature, no approval, no wallet']
+    ]);
+    el('aud-wrap').innerHTML = table(['Section', 'Value', 'Source contract', 'Call', 'Block', 'Read at', 'Status'],
+      S.reads.map(function (r) {
+        return [esc(r.section), esc(r.label), ad(r.contract), '<span class="mono">' + esc(r.call) + '</span>' +
+          (r.args ? '<br><span class="muted mono">' + esc(r.args) + '</span>' : ''), esc(String(r.block)), esc(utc(r.at)),
+          r.ok ? '<span class="ok">read</span>' : unv(r.detail)];
+      }));
+  }
+
+  function cfgTxt(c) {
+    if (!c || !c.ok) return unv(c ? c.error : 'not read');
+    return 'decimals ' + c.value.decimals + ', LTV ' + c.value.ltv + ' bps, threshold ' + c.value.threshold + ' bps, bonus ' + c.value.bonus +
+      ' bps, factor ' + c.value.factor + ' bps, collateral ' + c.value.usage + ', borrowing ' + c.value.borrowing +
+      ', stable ' + c.value.stable + ', active ' + c.value.active + ', frozen ' + c.value.frozen;
+  }
+
+  // ── the USDC drawdown preflight and simulation (gate 7) ───────────
+  async function simulate() {
+    var button = el('sim-run');
+    if (button.disabled) return;
+    button.disabled = true;
+    S.sim = null;
+    if (!S.block || !S.results.accounts) {
+      el('draw-wrap').innerHTML = '<p class="note unv">Read Mainnet first: the simulation needs the pinned block and its reads.</p>';
+      renderAll(); button.disabled = false; return;
+    }
+    var amount = usdcBase(el('amount').value);
+    if (amount === null) {
+      el('draw-wrap').innerHTML = '<p class="note unv">Enter a USDC amount (up to 6 decimals, above zero) to simulate the draw.</p>';
+      renderAll(); button.disabled = false; return;
+    }
+    var obName = el('onbehalf').value, callerName = el('caller').value;
+    var data = enc('borrow(address,uint256,uint256,16,address)'.replace('16', 'uint16'), [
+      { v: A.usdc, t: 'address' }, { v: amount, t: 'uint256' }, { v: 2n, t: 'uint256' },
+      { v: 0n, t: 'uint256' }, { v: adr(obName), t: 'address' }]);
+    var at = new Date().toISOString();
+    var est = await rpc('eth_estimateGas', [{ from: adr(callerName), to: A.pool, data: data }]);
+    var gas = null;
+    if (est.ok) { try { gas = BigInt(est.result); } catch (e) { est = { ok: false, error: 'the estimate did not parse as a gas number' }; } }
+    rec('Preflight', 'eth_estimateGas · borrow(USDC, ' + amount.toString() + ' base units, 2, 0, ' + obName + ')',
+      A.pool, 'eth_estimateGas', 'from ' + callerName + ', onBehalfOf ' + obName + ', block ' + S.block, est.ok, est.ok ? 'gas ' + est.result : est.error);
+
+    var acct = S.results.accounts[obName];
+    var usdcPrice = S.results.valuation && S.results.valuation.usdcPrice;
+    var hf;
+    if (acct && acct.acct && acct.acct.ok && usdcPrice && usdcPrice.ok) {
+      var drawnBase = (amount * usdcPrice.value) / 1000000n;
+      var newDebt = acct.acct.value.debt + drawnBase;
+      var cover = (acct.acct.value.collateral * acct.acct.value.threshold) / 10000n;
+      hf = newDebt > 0n ? { ok: true, value: (cover * 1000000000000000000n) / newDebt }
+        : { ok: false, error: 'the projected debt is zero' };
+    } else {
+      hf = { ok: false, error: 'account data ' + (acct && acct.acct ? (acct.acct.ok ? 'read' : acct.acct.error) : 'not read') +
+        '; USDC price ' + (usdcPrice ? (usdcPrice.ok ? 'read' : usdcPrice.error) : 'not read') };
+    }
+    S.sim = { amount: units(amount, 6), baseUnits: amount.toString(), ob: obName, caller: callerName,
+      estimate: est.ok ? { ok: true, value: gas } : { ok: false, error: est.error }, hf: hf, block: S.block, at: at };
+
+    var dRows = [
+      ['Amount (USDC)', esc(units(amount, 6)) + ' · ' + esc(amount.toString()) + ' base units', esc(String(S.block)), esc(utc(at)), ad(A.pool)],
+      ['eth_estimateGas · borrow(USDC, ' + esc(amount.toString()) + ', 2, 0, ' + esc(obName) + ') · from ' + esc(callerName),
+        gas !== null ? esc(gas.toString()) + ' gas' : unv(S.sim.estimate.error), esc(String(S.block)), esc(utc(at)), ad(A.pool)],
+      ['Projected health factor · ' + esc(obName) + ' after the draw', hf.ok ? esc(units(hf.value, 18)) : unv(hf.error),
+        esc(String(S.block)), esc(utc(at)), ad(A.pool)]
+    ];
+    el('draw-wrap').innerHTML = table(['Item', 'Result', 'Block', 'Read at', 'Contract'], dRows) +
+      '<p class="note">Read-only simulation: nothing is sent, signed or supplied. ' + (gas !== null ? '' : 'eth_estimateGas was refused, so the gate stays open. ') +
+      'The projected health factor uses the reads at block ' + esc(String(S.block)) + ' only: collateral × liquidation threshold ÷ the debt after the draw, in Aave base currency at the pinned block\'s USDC price.</p>';
+    rawFor('Preflight', 'draw-raw');
+    renderAll();
+    button.disabled = false;
+  }
+  function rawFor(sec, target) {
+    var rows = S.reads.filter(function (r) { return r.section === sec; });
+    el(target).innerHTML = rows.length ? table(['Call', 'Arguments', 'Status', 'Raw return', 'Decoded'],
+      rows.map(function (r) {
+        return ['<span class="mono">' + esc(r.call) + '</span>', esc(r.args), r.ok ? '<span class="ok">read</span>' : unv(r.detail),
+          r.raw ? '<span class="mono">' + esc(String(r.raw).slice(0, 140)) + (String(r.raw).length > 140 ? '…' : '') + '</span>' : '—',
+          r.decoded === null || r.decoded === undefined ? '—' : '<span class="mono">' + esc(decText2(r.decoded).slice(0, 200)) + '</span>'];
+      })) : '<p class="note">No read in this section.</p>';
+  }
+
+  ['onbehalf', 'caller', 'amount'].forEach(function (id2) {
+    el(id2).addEventListener('change', function () {
+      S.sim = null;
+      if (S.block && S.results && S.results.accounts) readAll();
+    });
+  });
+  el('run').addEventListener('click', function () {
+    readAll().catch(function (e) {
+      el('status').textContent = 'Stopped: ' + (e && e.message ? e.message : String(e));
+      el('run').disabled = false; el('sim-run').disabled = !S.block;
+    });
+  });
+  el('sim-run').addEventListener('click', function () {
+    simulate().catch(function (e) {
+      el('draw-wrap').innerHTML = '<p class="note unv">The preflight stopped: ' + esc(e && e.message ? e.message : String(e)) + '</p>';
+      el('sim-run').disabled = false;
+    });
+  });
+  // expose the shared layer for read-only inspection in a browser test
+  window.EWBStackPanel = S;
+  var t = selfTest();
+  el('sel-pill').textContent = 'Selector self-test: ' + (t.ok ? 'passed' : 'FAILED');
+  el('sel-pill').className = 'pill ' + (t.ok ? 'ok' : 'bad');
+})();
+</script>
+</body>
+</html>
