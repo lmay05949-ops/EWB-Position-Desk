@@ -79,10 +79,10 @@
 <header>
   <h1>EWB Position Desk</h1>
   <p class="muted" style="margin:0">
-    Read-only. Four sections read at one pinned Ethereum Mainnet block: minting-rights token IDs,
-    lock IDs, fractional tokens, and the verification of every result. A fifth block lists stated
-    figures clearly marked as stated and not read. No wallet connection, no approval, no signature,
-    no transaction.
+    Read-only. The unminted rights locks only, read at one pinned Ethereum Mainnet block from the two
+    vault contracts: lock records, the token IDs those locks hold, each token's <code>ownerOf</code> and
+    the lock links the contracts confirm. A separate block lists stated figures clearly marked as stated
+    and not read. No wallet connection, no approval, no signature, no transaction.
   </p>
   <div class="bar">
     <button id="run" type="button">Read Mainnet</button>
@@ -90,54 +90,47 @@
     <span class="pill" id="time-pill">Read at: —</span>
     <span class="pill" id="sel-pill">Selector self-test: not run</span>
   </div>
-  <div id="status" class="muted">Press Read Mainnet to read the four sections at one pinned block.</div>
+  <div id="status" class="muted">Press Read Mainnet to read the unminted rights locks at one pinned block.</div>
 </header>
 
 <main>
-  <section class="card" id="sec-tokens">
-    <h2>1. Minting-rights token IDs</h2>
+  <section class="card" id="sec-locks">
+    <h2>1. Unminted rights lock records</h2>
     <p class="note">
-      Every token ID discovered from the collection's <code>Mint(uint256)</code> logs, with the NFT contract
-      and the current <code>ownerOf</code> at the pinned block. For each token ID both vaults are read
-      separately: <code>tokenIdToLockId</code> and <code>isMintingRightLocked</code>. Links appear only
-      where the contract confirms them; where there is no record the row says <b>No lock recorded</b>,
-      never blank. No exclusions: 636 and 640 are shown like any other ID. A failed or missing read reads
-      <span class="unv">Unavailable</span>, never zero.
+      Every lock record both vaults answer (<code>lockCount()</code>, then <code>getLock(id)</code> and
+      <code>getLockFaceValueETH(id)</code> for each ID it returns), read at the pinned block. Each vault
+      is shown separately with its source. A vault that does not answer reads
+      <span class="unv">Unavailable</span>, never zero; a vault that answers 0 is shown as a read zero
+      with no lock records.
+    </p>
+    <div id="lock-wrap"><p class="note">Not read yet.</p></div>
+  </section>
+
+  <section class="card" id="sec-tokens">
+    <h2>2. Unminted rights token IDs</h2>
+    <p class="note">
+      Every token ID held in those lock records (<code>getLock</code> token IDs), with the NFT contract
+      and <code>ownerOf(id)</code> at the pinned block. For each token ID both vaults are read
+      separately: <code>tokenIdToLockId(id)</code> and <code>isMintingRightLocked(id)</code>. A link is
+      shown only where the contract confirms it: the lock lists the token ID in <code>getLock</code>,
+      <code>tokenIdToLockId</code> equals that lock ID and <code>isMintingRightLocked</code> is true.
+      Where there is no record the row says <b>No lock recorded</b>, never blank; a failed or reverted
+      read says <span class="unv">Unavailable</span>, never zero. No exclusions: 636 and 640 are shown
+      like any other ID.
     </p>
     <div class="kv" id="tok-kv"></div>
-    <div class="scroll" id="tok-wrap"><p class="note" id="tok-empty">Not read yet.</p></div>
-  </section>
-
-  <section class="card" id="sec-locks">
-    <h2>2. Lock IDs</h2>
-    <p class="note">
-      Every lock record the vault answers (<code>lockCount</code>, then <code>getLock</code> and
-      <code>getLockFaceValueETH</code> for each ID), on both the verified vault and the clone. A token ID is
-      linked to a lock only where the contract confirms it (<code>tokenIdToLockId</code> and
-      <code>isMintingRightLocked</code>), never inferred.
-    </p>
-    <div id="lock-wrap"><p class="note" id="lock-empty">Not read yet.</p></div>
-  </section>
-
-  <section class="card" id="sec-fractional">
-    <h2>3. Fractional tokens</h2>
-    <p class="note">
-      L1T (two contracts), L2T and L3T: name, symbol, decimals and <code>totalSupply</code> from the contract,
-      every holder balance from the contract's <code>Transfer</code> logs including mints from the zero address.
-      A contract or a log walk that does not answer reads <span class="unv">Unavailable</span>.
-    </p>
-    <div id="frac-wrap"><p class="note" id="frac-empty">Not read yet.</p></div>
+    <div class="scroll" id="tok-wrap"><p class="note">Not read yet.</p></div>
   </section>
 
   <section class="card" id="sec-verify">
-    <h2>4. Verification</h2>
+    <h2>3. Verification</h2>
     <p class="note">
       Every result above carries the block number, the read timestamp and the source contract. This table
       groups the reads by source and call and counts what answered and what did not. A read that failed is
       counted as failed, never as zero.
     </p>
     <div class="kv" id="ver-kv"></div>
-    <div class="scroll" id="ver-wrap"><p class="note" id="ver-empty">Not read yet.</p></div>
+    <div class="scroll" id="ver-wrap"><p class="note">Not read yet.</p></div>
   </section>
 
   <section class="card stated" id="sec-stated">
@@ -225,10 +218,8 @@
   // ── identities (Ethereum Mainnet, chain 1) ────────────────────────
   var CHAIN = { id: 1, name: 'Ethereum Mainnet' };
   var RPC = 'https://rpc.nodeflare.app/eth/public';
-  var BS = 'https://eth.blockscout.com';
 
   var NFT = '0x0c06d6a17eb208a9bc7bd698eb6f22379209e3a4';
-  var NFT_DEPLOY_BLOCK = 14110092;
 
   // The verified lock authority and the clone that records two locks and has no verified source.
   var VAULTS = [
@@ -244,18 +235,10 @@
     }
   ];
 
-  var FRACTIONAL = [
-    { label: 'L1T', address: '0x5871f0c7890473004227906827f3d40e5bb8732c' },
-    { label: 'L1T (second contract, same name)', address: '0xbe56b4f4a9b25ab07bd4f7eb9bbe77ec7f357e38' },
-    { label: 'L2T', address: '0x2d680db489086a45b2958cae5ba19e4cf1d93042' },
-    { label: 'L3T', address: '0x779fbf05fe5cdef3f8e8edca320d218b17e08c3d' }
-  ];
+  // Lock IDs are enumerated 1..lockCount; this page reads the first 200 records of a vault.
+  var MAX_LOCKS = 200;
 
-  var TOPIC_MINT = '0x07883703ed0e86588a40d76551c92f8a4b329e3bf19765e0e6749473c1a84665';
-  var TOPIC_TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
-  var ZERO_ADDR = '0x' + '0'.repeat(40);
-
-  // ── keccak-256, so every selector and topic is derived here, not pasted ──
+  // ── keccak-256, so every selector is derived here, not pasted ──────
   var MASK64 = (1n << 64n) - 1n;
   var RC = [
     0x0000000000000001n, 0x0000000000008082n, 0x800000000000808an, 0x8000000080008000n,
@@ -354,16 +337,20 @@
   function keccakHex(str) { return keccakBytes(utf8Bytes(str)); }
   function selector(sig) { return '0x' + keccakHex(sig).slice(0, 8); }
 
-  // The tables are self-tested against values already read and recorded in this repository.
+  // The tables are self-tested against values already read and recorded in this repository:
+  // the first two were recorded from the verified contracts, and the last two are the selectors
+  // whose calls answered with lock 2 / true for token 636 on the clone.
   function selfTest() {
     var checks = [
       ['keccak256("")', keccakHex(''), 'c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470'],
-      ['keccak256("Transfer(address,address,uint256)")', keccakHex('Transfer(address,address,uint256)'), TOPIC_TRANSFER.slice(2)],
       ['selector ownerOf(uint256)', selector('ownerOf(uint256)'), '0x6352211e'],
       ['selector totalSupply()', selector('totalSupply()'), '0x18160ddd'],
+      ['selector tokenPoolCount()', selector('tokenPoolCount()'), '0xebd4e1b4'],
       ['selector lockCount()', selector('lockCount()'), '0x9b10b6f5'],
       ['selector getLock(uint256)', selector('getLock(uint256)'), '0xd68f4dd1'],
-      ['selector tokenTiers(uint256)', selector('tokenTiers(uint256)'), '0x818f2e42']
+      ['selector getLockFaceValueETH(uint256)', selector('getLockFaceValueETH(uint256)'), '0xf6933fe4'],
+      ['selector tokenIdToLockId(uint256)', selector('tokenIdToLockId(uint256)'), '0x63ee75fd'],
+      ['selector isMintingRightLocked(uint256)', selector('isMintingRightLocked(uint256)'), '0xa6cd5f88']
     ];
     var failed = checks.filter(function (c) { return c[1] !== c[2]; });
     return { ok: failed.length === 0, failed: failed, count: checks.length };
@@ -475,10 +462,9 @@
     if (neg) s = s.slice(1);
     s = s.padStart(19, '0');
     var whole = s.slice(0, s.length - 18);
-    var frac = s.slice(s.length -18).replace(/0+$/, '');
+    var frac = s.slice(s.length - 18).replace(/0+$/, '');
     return (neg ? '-' : '') + whole + (frac ? '.' + frac : '') + ' ETH';
   }
-  function fmtRaw(wei) { return wei === null || wei === undefined ? 'Unavailable' : wei.toString(); }
   function unv(text) { return '<span class="unv">Unavailable' + (text ? ' · ' + esc(text) : '') + '</span>'; }
   function utc(iso) { return iso ? iso.replace('T', ' ').replace(/\.\d+Z$/, ' UTC') : '—'; }
 
@@ -531,64 +517,9 @@
       return { ok: true, value: v };
     } catch (e) {
       var msg = e && e.message ? e.message : 'decode failed';
-      // A revert on eth_call arrives as a JSON-RPC error in most clients; an empty answer is a failed read too.
       record(section, label, contract, sig, tag, false, msg);
       return { ok: false, error: msg };
     }
-  }
-
-  // Blockscout v2 logs, paged by cursor, filtered client-side (topic0 is not sent: the endpoint refuses it).
-  async function allLogs(section, label, address, topic, fromBlock, maxPages) {
-    var items = [];
-    var seen = {};
-    var params = null;
-    var pages = 0;
-    var complete = false;
-    var rejected = 0;
-    while (pages < maxPages) {
-      var base = BS + '/api/v2/addresses/' + address + '/logs';
-      var url = base;
-      if (params) {
-        var q = new URLSearchParams();
-        Object.keys(params).forEach(function (k) { q.set(k, String(params[k])); });
-        url = base + '?' + q.toString();
-      }
-      var res;
-      try {
-        res = await fetch(url, { cache: 'no-store', headers: { accept: 'application/json' } });
-      } catch (e) {
-        return { ok: false, error: 'Blockscout unreachable (' + (e && e.message ? e.message : 'fetch failed') + ')', items: items, pages: pages, complete: false };
-      }
-      if (!res.ok) return { ok: false, error: 'Blockscout HTTP ' + res.status, items: items, pages: pages, complete: false };
-      var data;
-      try { data = await res.json(); } catch (e) {
-        return { ok: false, error: 'Blockscout did not answer JSON', items: items, pages: pages, complete: false };
-      }
-      if (!Array.isArray(data.items)) {
-        return { ok: false, error: 'Blockscout answered without an items array', items: items, pages: pages, complete: false };
-      }
-      pages++;
-      for (var i = 0; i < data.items.length; i++) {
-        var log = data.items[i];
-        var topics = Array.isArray(log.topics) ? log.topics : [];
-        var blockNo = Number(log.block_number);
-        if (!topics.length || topics[0].toLowerCase() !== topic) continue;
-        if (!(blockNo >= fromBlock) || (S.block !== null && blockNo > S.block)) { rejected++; continue; }
-        var key = (log.transaction_hash || '') + ':' + (log.index !== undefined && log.index !== null ? log.index : '');
-        if (key !== ':') {
-          if (seen[key]) { rejected++; continue; }
-          seen[key] = true;
-        }
-        items.push(log);
-      }
-      var next = data.next_page_params;
-      if (!next || Object.keys(next).length === 0) { complete = true; break; }
-      params = next;
-    }
-    var okAll = complete;
-    record(section, label, address, 'Blockscout logs (topic ' + topic.slice(0, 10) + '…)', 'from block ' + fromBlock,
-      okAll, complete ? (items.length + ' logs, ' + pages + ' page(s)') : 'incomplete walk: stopped at page ' + pages);
-    return { ok: true, items: items, pages: pages, complete: complete, rejected: rejected };
   }
 
   async function mapLimit(list, limit, fn) {
@@ -620,9 +551,13 @@
     }).join('');
     return h + '</tbody></table>';
   }
-  function tokenLockCell(toLock, locked) {
+
+  // A token's lock link on one vault, confirmed only where the contract says so:
+  // the vault's getLock lists the token ID, tokenIdToLockId equals that lock ID and
+  // isMintingRightLocked is true.
+  function linkCell(tid, vi, toLock, locked, listed) {
     var lines = [];
-    if (toLock.ok && toLock.value === 0n) lines.push('<span class="unv">No lock recorded</span>');
+    if (toLock.ok && locked.ok && toLock.value === 0n) lines.push('<span class="unv">No lock recorded</span>');
     lines.push(toLock.ok
       ? '<span class="muted">tokenIdToLockId ' + esc(toLock.value.toString()) + '</span>'
       : unv(toLock.error));
@@ -630,120 +565,49 @@
       ? '<span class="muted">isMintingRightLocked ' + (locked.value ? 'true' : 'false') + '</span>'
       : unv(locked.error));
     if (!toLock.ok || !locked.ok || toLock.value === 0n) return lines.join('<br>');
-    var lockId = toLock.value;
-    var lockedText = locked.value ? 'true' : 'false';
-    return 'Lock <span class="mono">' + esc(lockId.toString()) + '</span> · ' +
-      'isMintingRightLocked ' + lockedText +
-      (locked.value === true
-        ? ' → <span class="ok">confirmed link</span>'
-        : ' → <span class="unv">not confirmed</span>');
+    var lockId = toLock.value.toString();
+    var lists = (listed[vi] || {})[lockId];
+    var isListed = !!(lists && lists[String(tid)]);
+    var confirmed = isListed && locked.value === true;
+    lines.push('Lock <span class="mono">' + esc(lockId) + '</span> lists this ID in getLock: ' +
+      (isListed ? 'yes' : '<span class="unv">no</span>') + ' → ' +
+      (confirmed ? '<span class="ok">confirmed link</span>' : '<span class="unv">not confirmed</span>'));
+    return lines.join('<br>');
   }
 
-  // ── 1. minting-rights token IDs ───────────────────────────────────
-  async function readTokens() {
-    el('status').textContent = 'Reading Mint logs…';
-
-    var walk = await allLogs('Token IDs', 'Mint(uint256) logs', NFT, TOPIC_MINT, NFT_DEPLOY_BLOCK, 60);
-    var ids = [];
-    if (walk.ok) {
-      var seen = {};
-      walk.items.forEach(function (log) {
-        var t1 = (log.topics && log.topics[1]) || '';
-        if (!t1) return;
-        var id = BigInt('0x' + t1).toString();
-        if (!seen[id]) { seen[id] = true; ids.push(BigInt(id)); }
-      });
-      ids.sort(function (a, b) { return a < b ? -1 : a > b ? 1 : 0; });
-    }
-
-    var supply = await call('Token IDs', 'totalSupply()', NFT, 'totalSupply()', [], decUint);
-    var pool = await call('Token IDs', 'tokenPoolCount()', NFT, 'tokenPoolCount()', [], decUint);
-
-    var owners = [];
-    var links = [];
-    if (walk.ok) {
-      var done = 0;
-      owners = await mapLimit(ids, 6, async function (id) {
-        var r = await call('Token IDs', 'ownerOf(uint256)', NFT, 'ownerOf(uint256)',
-          [{ type: 'uint256', value: id }], decAddress, id.toString());
-        done++;
-        if (done % 25 === 0) el('status').textContent = 'Owner reads: ' + done + ' of ' + ids.length;
-        return r;
-      });
-      var linkDone = 0;
-      links = await mapLimit(ids, 6, async function (id) {
-        var cells = [];
-        for (var vi = 0; vi < VAULTS.length; vi++) {
-          var v = VAULTS[vi];
-          var toLock = await call('Token IDs', 'tokenIdToLockId(uint256) · ' + v.name, v.address, 'tokenIdToLockId(uint256)',
-            [{ type: 'uint256', value: id }], decUint, id.toString());
-          var locked = await call('Token IDs', 'isMintingRightLocked(uint256) · ' + v.name, v.address, 'isMintingRightLocked(uint256)',
-            [{ type: 'uint256', value: id }], decBool, id.toString());
-          cells.push(tokenLockCell(toLock, locked));
-        }
-        linkDone++;
-        if (linkDone % 25 === 0) el('status').textContent = 'Lock link reads: ' + linkDone + ' of ' + ids.length;
-        return cells;
-      });
-    }
-
-    // render
-    kv(el('tok-kv'), [
-      ['Token IDs discovered (Mint logs)', walk.ok ? esc(String(ids.length)) : unv(walk.error)],
-      ['Log walk', walk.ok ? (walk.complete ? 'Complete · ' + walk.pages + ' page(s)' : '<span class="unv">Incomplete</span> · ' + walk.pages + ' page(s)') : unv(walk.error)],
-      ['totalSupply()', supply.ok ? esc(supply.value.toString()) : unv(supply.error)],
-      ['tokenPoolCount()', pool.ok ? esc(pool.value.toString()) : unv(pool.error)],
-      ['Contract', attr(NFT)],
-      ['Token link vaults', VAULTS.map(function (v) {
-        return esc(v.name) + ' · ' + attr(v.address) + ' · ' + esc(v.source);
-      }).join('<br>')],
-      ['Exclusions', 'None: 636 and 640 are listed']
-    ]);
-
-    if (!walk.ok) {
-      el('tok-wrap').innerHTML = '<p class="note unv">Token IDs Unavailable: ' + esc(walk.error) + '</p>';
-      return;
-    }
-    var headers = ['Token ID', 'Contract', 'Owner (ownerOf)'].concat(VAULTS.map(function (v) {
-      return 'Lock link — ' + v.name + ' ' + short(v.address) + ' (' + v.source + ')';
-    })).concat(['Block', 'Read at']);
-    var rows = ids.map(function (id, i) {
-      var r = owners[i] || { ok: false, error: 'not read' };
-      var l = links[i] || VAULTS.map(function () { return unv('not read'); });
-      return [
-        '<span class="mono">' + esc(id.toString()) + '</span>',
-        attr(NFT),
-        r.ok ? '<span class="mono">' + attr(r.value) + '</span>' : unv(r.error)
-      ].concat(l).concat([
-        esc(String(S.block)),
-        esc(utc(S.readAt))
-      ]);
-    });
-    el('tok-wrap').innerHTML = table(headers, rows);
-  }
-
-  // ── 2. lock IDs ───────────────────────────────────────────────────
+  // ── 1. the unminted rights locks ──────────────────────────────────
+  // Both vaults' lock records (lockCount, then getLock and getLockFaceValueETH for
+  // every ID 1..lockCount). The token IDs held in those records are the unminted
+  // rights this page reads.
   async function readLocks() {
     var out = '';
+    var tokenIds = [];
+    var tokenSeen = {};
+    var listed = {}; // vault index → { lock ID → { token ID → true } }
+    var failedCounts = 0;
     for (var vi = 0; vi < VAULTS.length; vi++) {
       var v = VAULTS[vi];
-      var sec = 'Lock IDs';
+      var sec = 'Unminted rights lock';
+      listed[vi] = {};
       var count = await call(sec, 'lockCount() · ' + v.name, v.address, 'lockCount()', [], decUint);
       var head = '<h3 style="margin:14px 0 2px;font-size:14px">' + esc(v.name) + ' · ' + attr(v.address) + '</h3>' +
         '<p class="note">' + esc(v.source) + '</p>';
       if (!count.ok) {
+        failedCounts++;
         out += head + '<p class="note unv">lockCount Unavailable: ' + esc(count.error) + '</p>';
         continue;
       }
       var n = Number(count.value);
-      out += head + '<p class="note">lockCount() read <b>' + esc(String(count.value)) + '</b> at block ' + esc(String(S.block)) + '.</p>';
+      out += head + '<p class="note">lockCount() read <b>' + esc(String(count.value)) + '</b> at block ' +
+        esc(String(S.block)) + '.</p>';
       if (n === 0) {
         out += '<p class="note">No lock records on this vault: lockCount read 0 (a read zero, not missing data).</p>';
         continue;
       }
-      if (n > 200) {
-        out += '<p class="note unv">lockCount is ' + esc(String(n)) + '; this page reads the first 200 records only.</p>';
-        n = 200;
+      if (n > MAX_LOCKS) {
+        out += '<p class="note unv">lockCount is ' + esc(String(n)) + '; this page reads the first ' +
+          esc(String(MAX_LOCKS)) + ' records only.</p>';
+        n = MAX_LOCKS;
       }
       var rows = [];
       for (var id = 1; id <= n; id++) {
@@ -754,109 +618,109 @@
         if (!lock.ok) {
           rows.push([
             '<span class="mono">' + esc(String(id)) + '</span>',
+            esc(v.name) + ' · ' + attr(v.address),
             unv(lock.error),
-            unv(face.error),
+            face.ok ? esc(fmtEth(face.value)) : unv(face.error),
             unv('—'),
             unv('—'),
-            'Not read: getLock did not answer',
-            '—'
+            unv('—')
           ]);
           continue;
         }
         var L = lock.value;
+        listed[vi][String(id)] = {};
         var tokenCells = [];
-        var linkCells = [];
         for (var ti = 0; ti < L.tokenIds.length; ti++) {
-          var tid = L.tokenIds[ti];
-          var toLock = await call(sec, 'tokenIdToLockId(uint256) · ' + v.name, v.address, 'tokenIdToLockId(uint256)',
-            [{ type: 'uint256', value: tid }], decUint, tid.toString());
-          var locked = await call(sec, 'isMintingRightLocked(uint256) · ' + v.name, v.address, 'isMintingRightLocked(uint256)',
-            [{ type: 'uint256', value: tid }], decBool, tid.toString());
-          tokenCells.push('<span class="mono">' + esc(tid.toString()) + '</span>');
-          var confirmed = toLock.ok && locked.ok && toLock.value === BigInt(id) && locked.value === true;
-          linkCells.push(
-            '<span class="mono">' + esc(tid.toString()) + '</span>: ' +
-            (toLock.ok ? 'tokenIdToLockId ' + esc(toLock.value.toString()) : unv(toLock.error)) +
-            ', ' + (locked.ok ? 'isMintingRightLocked ' + (locked.value ? 'true' : 'false') : unv(locked.error)) +
-            ' → ' + (confirmed ? '<span class="ok">confirmed link</span>' : '<span class="unv">not confirmed</span>')
-          );
+          var tid = L.tokenIds[ti].toString();
+          listed[vi][String(id)][tid] = true;
+          tokenCells.push('<span class="mono">' + esc(tid) + '</span>');
+          if (!tokenSeen[tid]) { tokenSeen[tid] = true; tokenIds.push(tid); }
         }
         rows.push([
           '<span class="mono">' + esc(String(id)) + '</span>',
+          esc(v.name) + ' · ' + attr(v.address),
           tokenCells.length ? tokenCells.join('<br>') : '<span class="unv">getLock returned no token IDs</span>',
           face.ok ? esc(fmtEth(face.value)) : unv(face.error),
           L.active ? '<span class="ok">true</span>' : 'false',
           L.expiresAt === 0n ? '0 (recorded: no expiry)' : esc(String(L.expiresAt)),
-          linkCells.length ? linkCells.join('<br>') : 'No token link recorded',
           L.purpose ? esc(L.purpose) : '—'
         ]);
       }
-      out += '<div class="scroll">' + table(['Lock ID', 'Token IDs (getLock)', 'Face (getLockFaceValueETH)', 'Active', 'Expires at', 'Token link, as confirmed by the contract', 'Purpose'], rows) + '</div>';
+      out += '<div class="scroll">' + table(
+        ['Lock ID', 'Vault', 'Token IDs (getLock)', 'Face (getLockFaceValueETH)', 'Active', 'Expires at', 'Purpose'],
+        rows) + '</div>';
     }
     el('lock-wrap').innerHTML = out;
+    return { tokenIds: tokenIds, listed: listed, failedCounts: failedCounts };
   }
 
-  // ── 3. fractional tokens ───────────────────────────────────────────
-  async function readFractional() {
-    var out = '';
-    for (var i = 0; i < FRACTIONAL.length; i++) {
-      var f = FRACTIONAL[i];
-      var sec = 'Fractional tokens';
-      var head = '<h3 style="margin:14px 0 2px;font-size:14px">' + esc(f.label) + ' · ' + attr(f.address) + '</h3>';
-      var name = await call(sec, 'name() · ' + f.label, f.address, 'name()', [], decString);
-      var symbol = await call(sec, 'symbol() · ' + f.label, f.address, 'symbol()', [], decString);
-      var decimals = await call(sec, 'decimals() · ' + f.label, f.address, 'decimals()', [], decUint);
-      var supply = await call(sec, 'totalSupply() · ' + f.label, f.address, 'totalSupply()', [], decUint);
+  // ── 2. the token IDs those locks hold ─────────────────────────────
+  async function readTokenRows(found) {
+    el('status').textContent = 'Reading totalSupply and tokenPoolCount…';
+    var supply = await call('Unminted rights token IDs', 'totalSupply()', NFT, 'totalSupply()', [], decUint);
+    var pool = await call('Unminted rights token IDs', 'tokenPoolCount()', NFT, 'tokenPoolCount()', [], decUint);
+    var ids = found.tokenIds.slice().sort(function (a, b) {
+      var x = BigInt(a), y = BigInt(b);
+      return x < y ? -1 : x > y ? 1 : 0;
+    });
 
-      out += head + '<div class="kv">' +
-        '<div><b>Name</b><span>' + (name.ok ? esc(name.value) : unv(name.error)) + '</span></div>' +
-        '<div><b>Symbol</b><span>' + (symbol.ok ? esc(symbol.value) : unv(symbol.error)) + '</span></div>' +
-        '<div><b>Decimals</b><span>' + (decimals.ok ? esc(decimals.value.toString()) : unv(decimals.error)) + '</span></div>' +
-        '<div><b>totalSupply</b><span>' + (supply.ok ? esc(supply.value.toString()) : unv(supply.error)) + '</span></div>' +
-        '</div>';
+    kv(el('tok-kv'), [
+      ['Token IDs held in lock records', ids.length
+        ? esc(String(ids.length)) + ' ID(s): ' + esc(ids.join(', '))
+        : (found.failedCounts ? unv('the lock records did not all answer') : 'none read from getLock')],
+      ['totalSupply()', supply.ok ? esc(supply.value.toString()) : unv(supply.error)],
+      ['tokenPoolCount()', pool.ok ? esc(pool.value.toString()) : unv(pool.error)],
+      ['Contract', attr(NFT)],
+      ['Token link vaults', VAULTS.map(function (v) {
+        return esc(v.name) + ' · ' + attr(v.address) + ' · ' + esc(v.source);
+      }).join('<br>')],
+      ['Exclusions', 'None: 636 and 640 are listed like any other ID']
+    ]);
 
-      var walk = await allLogs(sec, 'Transfer logs · ' + f.label, f.address, TOPIC_TRANSFER, 0, 40);
-      if (!walk.ok) {
-        out += '<p class="note unv">Holders Unavailable: ' + esc(walk.error) + '</p>';
-        continue;
-      }
-      if (!walk.complete) {
-        out += '<p class="note unv">Holders Unavailable: the log walk stopped at page ' + esc(String(walk.pages)) +
-          ', so the holder list would be partial.</p>';
-        continue;
-      }
-      var bal = {};
-      walk.items.forEach(function (log) {
-        var topics = log.topics || [];
-        if (!Array.isArray(topics) || topics.length < 3) return;
-        var from = '0x' + String(topics[1]).slice(26).toLowerCase();
-        var to = '0x' + String(topics[2]).slice(26).toLowerCase();
-        var val = BigInt('0x' + strip(log.data || '0x0'));
-        if (to !== ZERO_ADDR) bal[to] = (bal[to] || 0n) + val;
-        if (from !== ZERO_ADDR) bal[from] = (bal[from] || 0n) - val;
-      });
-      var holders = Object.keys(bal).filter(function (a) { return bal[a] !== 0n; })
-        .sort(function (a, b) { return bal[a] > bal[b] ? -1 : bal[a] < bal[b] ? 1 : 0; });
-      var sum = holders.reduce(function (acc, a) { return acc + bal[a]; }, 0n);
-
-      if (!holders.length) {
-        out += '<p class="note">No Transfer logs on this contract at or below block ' + esc(String(S.block)) +
-          '. The list is complete for the logs, and the supply read above is ' +
-          (supply.ok ? esc(supply.value.toString()) : unv(supply.error)) + '.</p>';
-        continue;
-      }
-      var rows = holders.map(function (a) {
-        return [attr(a), '<span class="mono">' + esc(bal[a].toString()) + '</span>', unv('not read — holder reads come from the Transfer logs alone')];
-      });
-      out += '<p class="note">' + esc(String(holders.length)) + ' holder(s) from ' + esc(String(walk.items.length)) +
-        ' Transfer log(s), ' + esc(String(walk.pages)) + ' page(s); sum of balances ' +
-        (supply.ok && sum === supply.value ? '<span class="ok">' + esc(sum.toString()) + ' — equals totalSupply</span>' : esc(sum.toString())) + '.</p>' +
-        '<div class="scroll">' + table(['Holder address', 'Balance (raw units, from Transfer logs)', 'Note'], rows) + '</div>';
+    if (!ids.length) {
+      el('tok-wrap').innerHTML = '<p class="note">' +
+        (found.failedCounts
+          ? '<span class="unv">Token IDs Unavailable: at least one vault\'s lockCount did not answer, so the locks read above may be partial.</span>'
+          : 'No token IDs are listed in the lock records read above.') + '</p>';
+      return;
     }
-    el('frac-wrap').innerHTML = out;
+
+    var owners = await mapLimit(ids, 6, async function (id) {
+      return call('Unminted rights token IDs', 'ownerOf(uint256)', NFT, 'ownerOf(uint256)',
+        [{ type: 'uint256', value: id }], decAddress, id);
+    });
+
+    var rows = [];
+    for (var i = 0; i < ids.length; i++) {
+      var id = ids[i];
+      var cells = await mapLimit(VAULTS, 2, async function (v, vi) {
+        var toLock = await call('Unminted rights token IDs', 'tokenIdToLockId(uint256) · ' + v.name, v.address,
+          'tokenIdToLockId(uint256)', [{ type: 'uint256', value: id }], decUint, id);
+        var locked = await call('Unminted rights token IDs', 'isMintingRightLocked(uint256) · ' + v.name, v.address,
+          'isMintingRightLocked(uint256)', [{ type: 'uint256', value: id }], decBool, id);
+        return linkCell(id, vi, toLock, locked, found.listed);
+      });
+      var r = owners[i] || { ok: false, error: 'not read' };
+      rows.push([
+        '<span class="mono">' + esc(id) + '</span>',
+        attr(NFT),
+        r.ok ? '<span class="mono">' + attr(r.value) + '</span>' : unv(r.error)
+      ].concat(cells).concat([
+        esc(String(S.block)),
+        esc(utc(S.readAt))
+      ]));
+    }
+    var headers = ['Token ID', 'Contract', 'Owner (ownerOf)'].concat(VAULTS.map(function (v) {
+      return 'Lock link — ' + v.name + ' ' + short(v.address) + ' (' + v.source + ')';
+    })).concat(['Block', 'Read at']);
+    el('tok-wrap').innerHTML =
+      (found.failedCounts
+        ? '<p class="note unv">One vault\'s lockCount did not answer, so the lock-held token IDs may be partial.</p>'
+        : '') +
+      table(headers, rows);
   }
 
-  // ── 4. verification ────────────────────────────────────────────────
+  // ── 3. verification ───────────────────────────────────────────────
   function renderVerification() {
     var okCount = S.reads.filter(function (r) { return r.ok; }).length;
     var failed = S.reads.filter(function (r) { return !r.ok; }).length;
@@ -867,7 +731,7 @@
       ['Reads answered', '<span class="ok">' + esc(String(okCount)) + '</span>'],
       ['Reads unavailable', failed ? '<span class="unv">' + esc(String(failed)) + '</span>' : '0'],
       ['RPC', esc(RPC)],
-      ['Logs source', esc(BS + '/api/v2/addresses/<contract>/logs')]
+      ['Reads', esc('eth_blockNumber, then eth_call only, pinned at the block above; no logs, no wallet')]
     ]);
 
     var groups = {};
@@ -903,7 +767,7 @@
     el('ver-wrap').innerHTML = table(['Section', 'Value', 'Source contract', 'Call', 'Block', 'Read at', 'Answered', 'Status'], rows);
   }
 
-  // ── run ────────────────────────────────────────────────────────────
+  // ── run ───────────────────────────────────────────────────────────
   async function run() {
     if (S.running) return;
     S.running = true;
@@ -940,11 +804,10 @@
     el('time-pill').textContent = 'Read at: ' + utc(S.readAt);
 
     try {
-      await readTokens();
-      el('status').textContent = 'Reading lock records…';
-      await readLocks();
-      el('status').textContent = 'Reading fractional tokens…';
-      await readFractional();
+      el('status').textContent = 'Reading unminted rights lock records…';
+      var found = await readLocks();
+      el('status').textContent = 'Reading ownerOf and lock links…';
+      await readTokenRows(found);
       renderVerification();
       el('status').textContent = 'Read complete at block ' + S.block + ' — ' + utc(S.readAt) + '.';
     } catch (e) {
