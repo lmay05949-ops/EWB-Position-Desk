@@ -63,6 +63,16 @@
   th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
   tbody tr:hover { background: var(--panel-2); }
   .scroll { max-height: 520px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; margin-top: 8px; }
+  td { overflow-wrap: anywhere; }
+  /* On a phone every table becomes stacked, labelled cards, so no column is cut off. */
+  @media (max-width: 760px) {
+    thead { display: none; }
+    table, tbody, tr, td { display: block; width: 100%; }
+    tbody tr { border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; background: var(--panel-2); padding: 4px 0; }
+    td { border: 0; padding: 5px 10px; }
+    td::before { content: attr(data-label); display: block; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin-bottom: 2px; }
+    .scroll { overflow-x: hidden; }
+  }
   .unv { color: var(--unv); }
   .ok { color: var(--ok); }
   .bad { color: var(--bad); }
@@ -156,46 +166,46 @@
         </thead>
         <tbody>
           <tr>
-            <td><span class="stated-head">$25m of artworks, backed and not owned</span></td>
-            <td>The owner (<code>docs/EWB-RWA-Layer.md</code> §3); Dr. Lori Verderame’s email
+            <td data-label="Stated claim"><span class="stated-head">$25m of artworks, backed and not owned</span></td>
+            <td data-label="Stated by">The owner (<code>docs/EWB-RWA-Layer.md</code> §3); Dr. Lori Verderame’s email
               appraisal of 28 Feb 2026 (attributed Banksy, Gorilla, 1/2 ton, 3.2 × 5.6 ft, original
               work on brick, c. 2001, Bristol; photo-only review; retail values, not a guarantee of
               sale)</td>
-            <td>28 Feb 2026 (appraisal email, Sat 28 Feb at 19:37); the owner’s own statement has
+            <td data-label="Date in the record">28 Feb 2026 (appraisal email, Sat 28 Feb at 19:37); the owner’s own statement has
               <span class="unv">no date recorded</span> in the repository</td>
-            <td>A signed valuation report with its method and date; title or deeds for the works; the
+            <td data-label="What would verify it">A signed valuation report with its method and date; title or deeds for the works; the
               security interest or pledge over them and who holds it; custody and insurance. The email
               is an opinion on a photograph and a fair market value range of $10m–$25m, stated as based
               on actual sales of comparable works, not a single $25m figure and not a guarantee of
               sale. No chain read supports it.</td>
           </tr>
           <tr>
-            <td><span class="stated-head">Hard Scan owns the rights to the tokens</span></td>
-            <td>The owner (<code>docs/EWB-RWA-Layer.md</code> §3a)</td>
-            <td><span class="unv">Not recorded</span> — the repository gives no date for this statement</td>
-            <td>An assignment or grant from Hard Scan to the issuer, naming what is assigned and on what
+            <td data-label="Stated claim"><span class="stated-head">Hard Scan owns the rights to the tokens</span></td>
+            <td data-label="Stated by">The owner (<code>docs/EWB-RWA-Layer.md</code> §3a)</td>
+            <td data-label="Date in the record"><span class="unv">Not recorded</span> — the repository gives no date for this statement</td>
+            <td data-label="What would verify it">An assignment or grant from Hard Scan to the issuer, naming what is assigned and on what
               terms. The record reads only Wallet 1's token balances (ERC-20 holders), not ownership or
               title; no agreement is in the repository.</td>
           </tr>
           <tr>
-            <td><span class="stated-head">174.3 ETH rights valuation</span><br>
+            <td data-label="Stated claim"><span class="stated-head">174.3 ETH rights valuation</span><br>
               <span class="note">10,000 units · 0.01743 ETH per unit · 17.43 ETH royalty at 10% ·
               26,373.33 USDC at $1,513.10</span></td>
-            <td><code>docs/EWB-Rights-Valuation-Statement.md</code> §1 — a draft the parties must adopt</td>
-            <td><span class="unv">Not recorded</span> — draft, not adopted; no date is recorded in the
+            <td data-label="Stated by"><code>docs/EWB-Rights-Valuation-Statement.md</code> §1 — a draft the parties must adopt</td>
+            <td data-label="Date in the record"><span class="unv">Not recorded</span> — draft, not adopted; no date is recorded in the
               repository</td>
-            <td>Adoption of the statement with a method, date and author; the document hashes
+            <td data-label="What would verify it">Adoption of the statement with a method, date and author; the document hashes
               (<code>valuationHash</code>, <code>methodologyHash</code>, <code>priceSourceHash</code>,
               <code>documentHash</code>); and the parties stating the relation to the 581 × 0.3 ETH
               assumption. No valuation report is in the repository.</td>
           </tr>
           <tr>
-            <td><span class="stated-head">9,319 of 10,000 in the V2 mapping</span><br>
+            <td data-label="Stated claim"><span class="stated-head">9,319 of 10,000 in the V2 mapping</span><br>
               <span class="note">93 Epic · 466 Super Rare · 1,398 Rare · 7,362 Standard</span></td>
-            <td>“EWB V2 Production Token Mapping” v1.0, by
+            <td data-label="Stated by">“EWB V2 Production Token Mapping” v1.0, by
               <code>random_shuffle_with_fixed_assignments</code></td>
-            <td>Supplied <span class="mono">2026-10-12T17:04:27.429Z</span></td>
-            <td>The <code>setTokenTiers</code> transaction. The counts sum to 9,319, which
+            <td data-label="Date in the record">Supplied <span class="mono">2026-10-12T17:04:27.429Z</span></td>
+            <td data-label="What would verify it">The <code>setTokenTiers</code> transaction. The counts sum to 9,319, which
               <code>tokenPoolCount()</code> matches, but no chain read returns the split or confirms the
               assignments; the verified book records token 1 at tier 8 and <code>tiersLocked</code> true.</td>
           </tr>
@@ -547,7 +557,9 @@
   function table(headers, rows) {
     var h = '<table><thead><tr>' + headers.map(function (x) { return '<th>' + esc(x) + '</th>'; }).join('') + '</tr></thead><tbody>';
     h += rows.map(function (r) {
-      return '<tr>' + r.map(function (c) { return '<td>' + c + '</td>'; }).join('') + '</tr>';
+      return '<tr>' + r.map(function (c, i) {
+        return '<td data-label="' + esc(headers[i] || '') + '">' + c + '</td>';
+      }).join('') + '</tr>';
     }).join('');
     return h + '</tbody></table>';
   }
