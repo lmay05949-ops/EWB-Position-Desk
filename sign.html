@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#b6509e">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Aave sign">
+<title>Aave dapp — Ballet sign only · 5,000 USDC</title>
+<style>
+  :root { color-scheme: dark; --bg:#0d0b14; --panel:#171322; --line:#322843; --text:#f2eefc; --muted:#a79fbd; --purple:#b6509e; --lav:#9896f1; --cyan:#2ebac6; --ok:#6fd08c; --warn:#efc36e; --bad:#ef7b7b; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:16px; color:var(--text); font:14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background-color: var(--bg);
+    background-image: radial-gradient(680px 300px at 50% -120px, #2b1f3d 0%, #0d0b14 72%), linear-gradient(#9896f108 1px, transparent 1px), linear-gradient(90deg, #9896f108 1px, transparent 1px);
+    background-size: auto, 44px 44px, 44px 44px; }
+  .wrap { max-width:720px; margin:0 auto; }
+  .mark { display:inline-flex; align-items:center; justify-content:center; width:34px; height:34px; border-radius:9px; background:linear-gradient(135deg,var(--purple),var(--lav)); color:#fff; font-weight:800; font-size:18px; margin-right:8px; vertical-align:middle; }
+  h1 { font-size:19px; letter-spacing:.04em; text-transform:uppercase; color:var(--text); margin:6px 0 10px; }
+  h2 { font-size:13px; color:var(--lav); letter-spacing:.06em; text-transform:uppercase; margin:22px 0 8px; border-left:3px solid var(--purple); padding-left:8px; }
+  p { margin:8px 0; }
+  .muted { color:var(--muted); font-size:12px; }
+  .notice { background:var(--panel); border:1px solid var(--line); border-left:3px solid var(--purple); border-radius:10px; padding:10px 12px; margin:10px 0; font-size:12px; }
+  .notice.warn { border-left-color:var(--warn); }
+  .notice.ok { border-left-color:var(--ok); }
+  .notice.bad { border-left-color:var(--bad); }
+  button { min-height:46px; padding:10px 16px; font:inherit; font-size:13px; font-weight:650; border:1px solid #c86fb4; border-radius:10px; cursor:pointer; margin:4px 8px 4px 0;
+    background:linear-gradient(180deg, var(--purple), #8d3e7f); color:#fff; box-shadow:0 0 18px #b6509e33; }
+  button:active { box-shadow:0 0 22px #b6509e99; }
+  button.ghost { background:linear-gradient(180deg, #241b33, #171322); color:var(--text); border-color:#5a4677; box-shadow:none; }
+  button.ghost:active { box-shadow:0 0 18px #b6509e55; }
+  code, pre { font:11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color:var(--lav); word-break:break-all; }
+  pre { background:#100c18; border:1px solid var(--line); border-radius:8px; padding:8px; overflow-x:auto; white-space:pre-wrap; word-break:break-all; }
+  table { width:100%; border-collapse:collapse; font-size:12px; margin:8px 0; background:var(--panel); border:1px solid var(--line); border-radius:8px; }
+  td, th { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--lav); font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; }
+  a { color:var(--lav); }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1><span class="mark">A</span>Aave dapp · Ballet sign</h1>
+<p class="muted">Ethereum Mainnet · chain 1 · 5,000 USDC borrow payload. No broadcast. This page calls no website and no RPC: the only external party is the connected wallet provider. The only wallet methods called are <code>eth_accounts</code>, <code>eth_requestAccounts</code>, <code>eth_chainId</code> and <code>eth_signTransaction</code>. Nothing is sent, approved, borrowed or broadcast.</p>
+
+<div class="notice warn"><strong>Gate findings unchanged:</strong> Gate 3 FAIL (Owner wallet eligible Aave collateral 0), Gate 5 FAIL (available borrow 0), Gate 7 OPEN (estimate reverted, projected HF 0), F-12–F-14 unchanged. This is a signature test, not a live drawdown.</div>
+
+<h2>1. Log in — check the payload locally</h2>
+<button id="check" type="button" class="ghost">Check payload (local, no network)</button>
+<div id="check-state" class="muted">Not checked.</div>
+<div id="check-out"></div>
+
+<h2>2. Log in — connect Ballet wallet</h2>
+<button id="connect" type="button">Connect Ballet wallet</button>
+<div id="wallet-state" class="muted">Not connected. Uses the injected wallet (window.ethereum) in a wallet browser.</div>
+
+<h2>3. Prompt Ballet sign — pay payload, no broadcast</h2>
+<button id="sign" type="button">Prompt Ballet sign — pay payload only</button>
+<div id="sign-state" class="muted">Locked until the wallet is connected on chain 1 with the Owner wallet.</div>
+<div id="sign-out"></div>
+
+<h2>Payload for review</h2>
+<table>
+  <tr><th>Field</th><th>Value</th></tr>
+  <tr><td>Chain</td><td>1 (0x1), Ethereum Mainnet</td></tr>
+  <tr><td>Sender (caller)</td><td><code>0xc82A59594560A3010F336ebe2e9CC4794DCD46cf</code></td></tr>
+  <tr><td>Borrower (onBehalfOf)</td><td><code>0xc82A59594560A3010F336ebe2e9CC4794DCD46cf</code></td></tr>
+  <tr><td>Target</td><td>Aave Pool <code>0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2</code></td></tr>
+  <tr><td>Value</td><td>0 ETH (0x0)</td></tr>
+  <tr><td>Function</td><td><code>borrow(address,uint256,uint256,uint16,address)</code></td></tr>
+  <tr><td>Selector</td><td><code>0xa415bcad</code></td></tr>
+  <tr><td>Decoded arguments</td><td>asset USDC <code>0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48</code><br>amount 5000000000 (5,000 USDC)<br>interestRateMode 2 (variable)<br>referralCode 0<br>onBehalfOf Owner wallet</td></tr>
+</table>
+<div class="notice">Delegation: <b>NOT REQUIRED</b> for this same-wallet path (caller = onBehalfOf = Owner wallet). Delegation target when used is the USDC variable debt token <code>0x72E95b8931767C79bA4eEe721354d6E99a61D004</code>, not the Pool. No delegation signature request is presented.</div>
+<div id="result" class="notice">No signature requested yet. Nothing has been broadcast.</div>
+<p class="muted">If this wallet cannot sign without submitting a transaction, this page reports NOT SIGNABLE and never falls back to <code>eth_sendTransaction</code>. No transaction hash is shown because nothing is broadcast.</p>
+<p class="muted"><a href="./index.html">Open the read-only dashboard</a> (same site). The Aave dapp URL is recorded in <a href="./aave-payload.json">aave-payload.json</a> under <code>aaveDapp.url</code>; this page does not link to the dapp.</p>
+</div>
+<script>
+(function () {
+  "use strict";
+  var ADDR = {
+    OWNER: "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+    POOL: "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+    USDC: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+    DEBT_USDC: "0x72E95b8931767C79bA4eEe721354d6E99a61D004",
+    A_WETH: "0x4d5F47FA6A74757f35C14fD3a6Ef8E3C9BC514E8"
+  };
+  var DATA = "0xa415bcad000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000000000000000012a05f20000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf";
+  var SEL_BORROW = "0xa415bcad";
+  var AMOUNT = 5000000000n;
+  var MAX_AGE = 3 * 60 * 60 * 1000;
+  var state = { checkedAt: 0, account: null, chainId: null, busy: false, log: [] };
+  var $ = function (id) { return document.getElementById(id); };
+
+  function setText(id, t) { var n = $(id); if (n) n.textContent = t; }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function isAddress(a) { return typeof a === "string" && /^0x[0-9a-fA-F]{40}$/.test(a); }
+  function same(a, b) { return isAddress(a) && isAddress(b) && a.toLowerCase() === b.toLowerCase(); }
+  function words(hex) {
+    var h = String(hex || "").replace(/^0x/, ""), out = [];
+    if (h.length % 64) throw new Error("unexpected ABI word length");
+    for (var i = 0; i < h.length; i += 64) out.push(h.slice(i, i + 64));
+    return out;
+  }
+  function addrWord(w) { return /^0{24}[0-9a-fA-F]{40}$/.test(w) ? "0x" + w.slice(24) : null; }
+  function uintWord(w) { if (!/^[0-9a-fA-F]{64}$/.test(w)) throw new Error("invalid uint word"); return BigInt("0x" + w); }
+
+  function checkLocal() {
+    if (state.busy) return;
+    state.busy = true;
+    setText("check-state", "Checking the payload locally (no network)…");
+    $("check-out").innerHTML = "";
+    try {
+      var h = DATA.replace(/^0x/, "");
+      if (h.slice(0, 8).toLowerCase() !== SEL_BORROW.slice(2)) throw new Error("selector is not the audited borrow selector " + SEL_BORROW);
+      var w = words("0x" + h.slice(8));
+      if (w.length !== 5) throw new Error("borrow calldata does not have five ABI words");
+      var asset = addrWord(w[0]), onBehalfOf = addrWord(w[4]);
+      var amount = uintWord(w[1]), mode = uintWord(w[2]), referral = uintWord(w[3]);
+      if (!asset || !onBehalfOf) throw new Error("asset or onBehalfOf word is not an ABI address");
+      if (!same(asset, ADDR.USDC)) throw new Error("decoded asset is not USDC");
+      if (amount !== AMOUNT) throw new Error("decoded amount is not 5000000000 base units (5,000 USDC)");
+      if (mode !== 2n) throw new Error("decoded interest-rate mode is not 2 (variable)");
+      if (referral !== 0n) throw new Error("decoded referral code is not 0");
+      if (!same(onBehalfOf, ADDR.OWNER)) throw new Error("decoded onBehalfOf is not the Owner wallet");
+      if (![ADDR.OWNER, ADDR.POOL, ADDR.USDC, ADDR.DEBT_USDC, ADDR.A_WETH].every(isAddress)) throw new Error("a reference address is malformed");
+      if (ADDR.POOL.toLowerCase() === ADDR.DEBT_USDC.toLowerCase()) throw new Error("delegation target must be the debt token, not the Pool");
+      state.checkedAt = Date.now();
+      $("check-out").innerHTML = '<div class="notice ok"><strong>Local payload check passed.</strong> Selector <code>' + esc(SEL_BORROW) + '</code>; five words decode to USDC, 5000000000 (5,000 USDC), mode 2 (variable), referral 0, onBehalfOf Owner wallet; 0 ETH value. ABI calldata matches the audited request. No website or RPC was contacted. Contract code and decimals are the fixed Mainnet references above and are not re-read here; the wallet answers the chain and account checks.</div>';
+      setText("check-state", "Local check passed. Connect the wallet within 3 hours of this check.");
+    } catch (e) {
+      state.checkedAt = 0;
+      $("check-out").innerHTML = '<div class="notice bad"><strong>Local check failed:</strong> ' + esc(e && e.message ? e.message : String(e)) + '. Signing stays locked; nothing was sent.</div>';
+      setText("check-state", "Check failed — signing locked.");
+    } finally { state.busy = false; }
+  }
+
+  function withTimeout(promise, ms, label) {
+    return new Promise(function (resolve, reject) {
+      var done = false;
+      var timer = setTimeout(function () { if (!done) { done = true; reject(new Error(label + " did not answer within " + Math.round(ms / 1000) + " s. Nothing was broadcast.")); } }, ms);
+      function finish(fn, v) { if (done) return; done = true; clearTimeout(timer); fn(v); }
+      Promise.resolve(promise).then(function (v) { finish(resolve, v); }, function (e) { finish(reject, e); });
+    });
+  }
+  function provider() { return (typeof window !== "undefined" && window.ethereum) ? window.ethereum : null; }
+  function walletRequest(method, params, timeoutMs) {
+    var p = provider();
+    if (!p) return Promise.reject(new Error("No injected wallet (window.ethereum) in this browser."));
+    state.log.push(method);
+    return new Promise(function (resolve, reject) {
+      var done = false;
+      var timer = setTimeout(function () { if (!done) { done = true; reject(new Error("Wallet did not answer " + method + " within " + Math.round((timeoutMs || 60000) / 1000) + " s. Nothing was broadcast.")); } }, timeoutMs || 60000);
+      function finish(fn, v) { if (done) return; done = true; clearTimeout(timer); fn(v); }
+      try {
+        if (typeof p.request === "function") {
+          Promise.resolve(p.request({ method: method, params: params || [] })).then(function (v) { finish(resolve, v); }, function (e) { finish(reject, e); });
+        } else if (typeof p.sendAsync === "function") {
+          p.sendAsync({ jsonrpc: "2.0", id: Date.now(), method: method, params: params || [] }, function (e, r) {
+            if (e) finish(reject, e); else if (r && r.error) finish(reject, r.error); else finish(resolve, r ? r.result : undefined);
+          });
+        } else if (typeof p.send === "function") {
+          var payload = { jsonrpc: "2.0", id: Date.now(), method: method, params: params || [] };
+          if (p.send.length >= 2) {
+            var out = p.send(payload, function (e, r) {
+              if (e) finish(reject, e); else if (r && r.error) finish(reject, r.error); else finish(resolve, r ? r.result : undefined);
+            });
+            if (out && typeof out.then === "function") out.then(function (v) { finish(resolve, v); }, function (e) { finish(reject, e); });
+            else if (out !== undefined) finish(resolve, out && out.result !== undefined ? out.result : out);
+          } else {
+            var ret = p.send(payload);
+            if (ret && typeof ret.then === "function") ret.then(function (v) { finish(resolve, v && v.result !== undefined ? v.result : v); }, function (e) { finish(reject, e); });
+            else finish(resolve, ret && ret.result !== undefined ? ret.result : ret);
+          }
+        } else {
+          finish(reject, new Error("Wallet exposes no request(), sendAsync() or send()."));
+        }
+      } catch (e) { finish(reject, e); }
+    });
+  }
+
+  async function connectWallet() {
+    if (state.busy) return;
+    if (!state.checkedAt || Date.now() - state.checkedAt > MAX_AGE) {
+      checkLocal();
+      if (!state.checkedAt) { setText("wallet-state", "The payload check failed; nothing was connected. Signing stays locked."); return; }
+    }
+    var p = provider();
+    if (!p) { setText("wallet-state", "No injected wallet (window.ethereum) in this browser. Open this page in the Ballet wallet browser, or in any wallet browser that injects window.ethereum. Nothing was signed."); return; }
+    state.busy = true; state.log = [];
+    setText("wallet-state", "Asking the wallet for its account (read-only)…");
+    try {
+      var accounts = await walletRequest("eth_accounts", [], 15000);
+      if (!Array.isArray(accounts) || !accounts.length) {
+        try { accounts = await walletRequest("eth_requestAccounts", [], 90000); }
+        catch (e1) {
+          if (typeof p.enable === "function") accounts = await withTimeout(p.enable(), 90000, "Wallet enable()");
+          else throw e1;
+        }
+      }
+      if (!Array.isArray(accounts) || !accounts.length) throw new Error("Wallet returned no account.");
+      var chainId = null;
+      try {
+        var chainHex = await walletRequest("eth_chainId", [], 30000);
+        chainId = /^0x[0-9a-fA-F]+$/.test(chainHex) ? parseInt(chainHex, 16) : Number(chainHex);
+      } catch (chainErr) {
+        if (typeof p.chainId === "number" && isFinite(p.chainId)) chainId = p.chainId;
+        else throw chainErr;
+      }
+      state.account = accounts[0]; state.chainId = chainId;
+      if (!same(state.account, ADDR.OWNER)) throw new Error("Connected wallet " + state.account + " is not the Owner wallet " + ADDR.OWNER + " — wrong sender blocks signing.");
+      if (chainId !== 1) throw new Error("Wallet is on chain " + String(chainId) + ", not 1 — wrong chain blocks signing.");
+      setText("wallet-state", "Ballet wallet " + state.account + " connected on chain 1 (VERIFIED). Wallet methods used: " + state.log.join(", ") + ". Signing-only is available for 3 hours after the check.");
+    } catch (e) {
+      setText("wallet-state", "Not connected / blocked: " + (e && e.message ? e.message : String(e)) + ". Signing stays locked; nothing was sent.");
+    } finally { state.busy = false; }
+  }
+
+  async function signOnly() {
+    if (state.busy) return;
+    if (!state.checkedAt || Date.now() - state.checkedAt > MAX_AGE) { setText("sign-state", "The local check is missing or older than 3 hours. Run the check again; signing is locked."); return; }
+    if (!provider() || !same(state.account, ADDR.OWNER) || state.chainId !== 1) { setText("sign-state", "Connect the wallet on chain 1 with the Owner wallet first. Nothing was signed."); return; }
+    state.busy = true;
+    setText("sign-state", "Re-checking the wallet account and chain, then waiting for eth_signTransaction — no broadcast…");
+    try {
+      var live = await walletRequest("eth_accounts", [], 15000);
+      if (!Array.isArray(live) || !live.length || !same(live[0], ADDR.OWNER)) throw new Error("The connected wallet is no longer the Owner wallet " + ADDR.OWNER + " — wrong sender blocks signing.");
+      var liveChainHex = await walletRequest("eth_chainId", [], 15000);
+      var liveChain = /^0x[0-9a-fA-F]+$/.test(liveChainHex) ? parseInt(liveChainHex, 16) : Number(liveChainHex);
+      if (liveChain !== 1) throw new Error("The wallet is now on chain " + String(liveChain) + ", not 1 — wrong chain blocks signing.");
+      state.account = live[0]; state.chainId = liveChain;
+      var tx = { from: ADDR.OWNER, to: ADDR.POOL, value: "0x0", data: DATA, chainId: "0x1" };
+      var result = await walletRequest("eth_signTransaction", [tx], 120000);
+      var raw = null;
+      if (typeof result === "string" && /^0x[0-9a-fA-F]+$/.test(result)) raw = result;
+      else if (result && typeof result.raw === "string") raw = result.raw;
+      if (!raw) throw { code: 4200, message: "Wallet returned no signed raw transaction — signing-only unsupported by this wallet flow." };
+      setText("sign-state", "SIGNED — NOT BROADCAST. Wallet methods used: " + state.log.join(", ") + ".");
+      $("result").className = "notice ok";
+      $("result").innerHTML = "<strong>SIGNED — NOT BROADCAST.</strong> The wallet returned the signed raw transaction below. Nothing was sent to any website, RPC or service; no transaction hash is shown; no approval or borrow has occurred.<pre>" + esc(raw) + "</pre>";
+    } catch (e) {
+      var msg = e && e.message ? e.message : String(e);
+      var code = e && e.code;
+      var unsupported = code === 4200 || /not supported|unsupported|does not support|method not found|not implemented/i.test(msg);
+      var rejected = code === 4001 || /reject|denied|cancel/i.test(msg);
+      if (rejected) { setText("sign-state", "Not signed — the wallet rejected the request. Still PREPARED; nothing was broadcast."); $("result").className = "notice warn"; $("result").innerHTML = "<strong>PREPARED — NOT SIGNED.</strong> The wallet rejected the request: " + esc(msg) + ". Nothing was broadcast."; }
+      else if (unsupported) { setText("sign-state", "NOT SIGNABLE — this wallet flow cannot sign without submitting a transaction. Nothing was broadcast."); $("result").className = "notice bad"; $("result").innerHTML = "<strong>NOT SIGNABLE.</strong> " + esc(msg) + " Nothing was broadcast."; }
+      else { setText("sign-state", "NOT SIGNABLE / error: " + msg + " Nothing was broadcast."); $("result").className = "notice bad"; $("result").innerHTML = "<strong>NOT SIGNABLE.</strong> " + esc(msg) + " Nothing was broadcast."; }
+    } finally { state.busy = false; }
+  }
+
+  $("check").addEventListener("click", checkLocal);
+  $("connect").addEventListener("click", connectWallet);
+  $("sign").addEventListener("click", signOnly);
+})();
+</script>
+</body>
+</html>

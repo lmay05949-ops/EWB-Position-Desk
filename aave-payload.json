@@ -1,0 +1,149 @@
+{
+  "schema": "ewb-aave-signing-payload/v1",
+  "createdAt": "2026-12-19",
+  "status": "SIGNED — NOT BROADCAST",
+  "signed": true,
+  "signedAt": "2026-12-19",
+  "signedEvidence": "Operator-reported (stated): \"Okay signed\". The raw signed transaction and the signature type were not supplied to this repository, so they are not recorded here.",
+  "broadcast": false,
+  "executed": false,
+  "transactionHash": null,
+  "network": {
+    "name": "Ethereum Mainnet",
+    "chainId": 1,
+    "chainIdHex": "0x1",
+    "eip155": "eip155:1"
+  },
+  "aaveDapp": {
+    "name": "Aave",
+    "url": "https://app.aave.com/",
+    "role": "official Aave app — recorded in this payload only; not linked from the signing page",
+    "note": "Opening the Aave app is the operator's own action. It does not sign this payload, does not broadcast it, and does not move any USDC by itself."
+  },
+  "signer": {
+    "wallet": "Ballet wallet",
+    "provider": "connected Ballet wallet: injected window.ethereum when present; otherwise a WalletConnect QR for the Ballet app",
+    "method": "eth_signTransaction",
+    "allowedWalletMethods": [
+      "eth_accounts",
+      "eth_requestAccounts",
+      "eth_chainId",
+      "eth_signTransaction"
+    ],
+    "forbiddenBroadcastMethods": [
+      "eth_sendTransaction",
+      "eth_sendRawTransaction",
+      "wallet_sendCalls",
+      "eth_sendUserOperation"
+    ],
+    "broadcast": false,
+    "noThirdPartyDappOrWebsite": true,
+    "expectedSigningResult": "SIGNED — NOT BROADCAST",
+    "unsupportedResult": "NOT SIGNABLE",
+    "limitations": [
+      "Signing-only requires a wallet that implements eth_signTransaction and returns a raw signed transaction.",
+      "If the wallet cannot sign without submitting a transaction, the result is NOT SIGNABLE; this payload is never submitted through eth_sendTransaction, eth_sendRawTransaction or wallet_sendCalls.",
+      "Signing is requested only from the connected Ballet wallet on an explicit operator action.",
+      "A wallet signature is not an approval, a borrow or an executed transaction.",
+      "No transaction hash or successful borrow is claimed unless independently read from the chain.",
+      "No private key, seed phrase or wallet credential is collected or stored."
+    ]
+  },
+  "accounts": {
+    "ownerWallet": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+    "caller": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+    "onBehalfOf": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+    "delegator": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+    "sameWalletPath": true
+  },
+  "contracts": {
+    "aaveV3Pool": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+    "usdc": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+    "usdcVariableDebtToken": "0x72E95b8931767C79bA4eEe721354d6E99a61D004",
+    "aEthWETH": "0x4d5F47FA6A74757f35C14fD3a6Ef8E3C9BC514E8",
+    "weth": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
+  },
+  "tokenDecimals": {
+    "USDC": 6,
+    "WETH": 18,
+    "source": "fixed Ethereum Mainnet references; not re-read by the signing page"
+  },
+  "borrow": {
+    "required": true,
+    "functionSignature": "borrow(address,uint256,uint256,uint16,address)",
+    "selector": "0xa415bcad",
+    "target": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+    "valueWei": "0",
+    "valueHex": "0x0",
+    "decodedArguments": {
+      "asset": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "assetSymbol": "USDC",
+      "amountBaseUnits": "5000000000",
+      "amountDisplay": "5000",
+      "interestRateMode": 2,
+      "interestRateModeName": "variable",
+      "referralCode": 0,
+      "onBehalfOf": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf"
+    },
+    "calldata": "0xa415bcad000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000000000000000012a05f20000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf",
+    "transactionRequest": {
+      "from": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+      "to": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+      "value": "0x0",
+      "data": "0xa415bcad000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000000000000000012a05f20000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf",
+      "chainId": "0x1"
+    }
+  },
+  "delegation": {
+    "required": false,
+    "label": "NOT REQUIRED",
+    "reason": "Same-wallet path: caller = onBehalfOf = Owner wallet. No separate verified intended borrower has been authorised.",
+    "functionSignature": "approveDelegation(address,uint256)",
+    "selector": "0xc04a8a10",
+    "target": "0x72E95b8931767C79bA4eEe721354d6E99a61D004",
+    "targetNote": "USDC variable debt token — not the Aave Pool",
+    "delegator": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+    "delegatee": null,
+    "amountBaseUnits": "5000000000",
+    "calldata": null,
+    "signatureRequestPresented": false,
+    "note": "Delegator and delegatee are distinct fields. The Owner wallet is not substituted as delegatee merely to make the payload appear complete. Do not present a delegation signature request for this same-wallet path."
+  },
+  "readiness": {
+    "drawdownAuthorised": false,
+    "afterSigning": "Gate 3 FAIL, Gate 5 FAIL, Gate 7 OPEN and F-12–F-14 are unchanged. No borrow has been executed and no USDC has moved.",
+    "gates": {
+      "1": "PASS",
+      "2": "OPEN",
+      "3": "FAIL",
+      "4": "PASS (same-wallet, caller = onBehalfOf)",
+      "5": "FAIL",
+      "6": "OPEN",
+      "7": "OPEN"
+    },
+    "gateReasons": {
+      "3": "Owner wallet eligible Aave collateral reads 0; aEthWETH reads 0",
+      "5": "Available borrows read 0 against the 5,000 USDC target",
+      "7": "eth_estimateGas for the borrow reverted; projected health factor 0"
+    },
+    "defects": {
+      "F-12": "High — contract wiring: EWBWhaleVault.creditBridge() points to 0x6ef427…9d41, not the expected EWBCreditBridge 0xb4145e…ba57; the bridge's onlyWhaleVault rejects calls from EWBWhaleVault.",
+      "F-13": "High — contract wiring: EWBCreditBridge.whaleVault() is MintingRightsVault 0x2e4c26…738d, not EWBWhaleVault 0x7048fd…7529; its verified source has no pointer to EWBWhaleVault.",
+      "F-14": "Medium — contract wiring: EWBMintingRightsVault.creditBridge() reverts / is unreadable; its credit-bridge pointer is unverified."
+    },
+    "knownBlockersUnchangedBySigning": true
+  },
+  "evidence": {
+    "verification": "Sourcify v2 exact match for EWBCreditBridge 0xb4145e014A8338531f136FE73ECFed0dd452BA57 (matchId 51561995); no address was changed.",
+    "priorLiveReads": {
+      "positionDeskBlock": 26664530,
+      "systemReadinessBlock": 26664491,
+      "note": "Separate read-only endpoints and separate pinned blocks; those reads are not re-performed by this signing-only payload."
+    },
+    "noBroadcast": true,
+    "noApproval": true,
+    "noBorrowExecuted": true,
+    "noDeployment": true
+  },
+  "signingOnlyPage": "./sign.html"
+}

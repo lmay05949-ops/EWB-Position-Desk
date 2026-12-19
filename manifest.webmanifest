@@ -1,0 +1,13 @@
+{
+  "name": "Aave dapp — Ballet sign only",
+  "short_name": "Aave sign",
+  "description": "Sign-only 5,000 USDC Aave borrow payload. No broadcast.",
+  "start_url": "./sign.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0d0b14",
+  "theme_color": "#b6509e",
+  "icons": [
+    { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
