@@ -791,6 +791,8 @@
       ['Reads unavailable', badN ? '<span class="unv">' + badN + '</span>' : '0'],
       ['Gates', '<span class="bad">' + fails + ' fail</span> · <span class="unv">' + opens + ' open</span> · <span class="ok">' + (G.length - fails - opens) + ' pass</span>']
     ]);
+    el('status').textContent = 'Read complete at block ' + S.block + ' — ' + utc(S.at) + '. ' + okN + ' read(s) answered' +
+      (badN ? ', ' + badN + ' unavailable' : '') + '.';
     var groups = {}, order = [];
     S.reads.forEach(function (r) {
       var k = r.section + '|' + r.label + '|' + r.contract + '|' + r.call;
