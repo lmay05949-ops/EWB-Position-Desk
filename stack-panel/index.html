@@ -57,7 +57,7 @@
     connections and wiring, WETH and USDC, the Aave market and Data Provider, the oracles and valuation,
     the unminted rights locks and token IDs, the three accounts, the credit delegations, the seven readiness
     gates and the USDC drawdown preflight — reads through the same layer and shows the same block and read
-    time. Read-only: no wallet connection, no approval, no signature, no transaction.
+    time. Read-only reads: no wallet connection, no approval, no signature, no transaction — the signing-only workflow (section 12) asks the connected Ballet wallet for <code>eth_signTransaction</code> only on an explicit signing button and never broadcasts.
   </p>
   <div class="bar">
     <button id="run" type="button">Read Mainnet</button>
@@ -85,7 +85,7 @@
   <p class="note" id="rpc-note">RPC: not read</p>
   <p class="verdict" id="verdict">Verdict: not read</p>
   <p class="note" id="status">Press Read Mainnet to read every reader and gate at one pinned block.</p>
-  <p class="note">The approved Aave front end is the official Aave application: <a href="https://app.aave.com/" target="_blank" rel="noopener noreferrer">app.aave.com</a>. This panel reads Aave's contracts itself; the link is not a substitute for these reads.</p>
+  <p class="note">The Aave dapp URL is recorded in the payload file under <code>aaveDapp.url</code>; this panel does not link to the dapp. This panel reads Aave's contracts itself.</p>
 </header>
 
 <main>
@@ -110,13 +110,43 @@
     <div id="draw-wrap"><p class="note">Not simulated yet.</p></div>
     <details><summary>Raw returns and diagnostics (preflight)</summary><div class="scroll" id="draw-raw"></div></details>
   </section>
-  <section class="card" id="sec-audit"><h2>12. Execution status and audit history</h2>
+  <section class="card" id="sec-sign"><h2>12. Signing-only Aave requests — wallet signature, no broadcast</h2>
+    <p class="note"><strong>Signing-only boundary.</strong> Reads stay read-only. A wallet signature is requested only after the operator clicks a signing button. No <code>eth_sendTransaction</code>, <code>eth_sendRawTransaction</code>, <code>wallet_sendCalls</code>, relayer, bundler or bridge executor is called, and no signed raw transaction is submitted to any RPC. A signature is not an approval, a borrow or an executed transaction. Only the connected Ballet wallet is asked to sign; no third-party dapp is used.</p>
+    <p class="note"><strong>SIGNATURE TEST — not a live drawdown.</strong> Gate 3 FAIL, Gate 5 FAIL, Gate 7 OPEN; F-12, F-13 and F-14 unchanged. Signing changes no readiness gate.</p>
+    <div class="bar">
+      <label for="sign-caller">Verified caller (borrow sender)</label>
+      <input id="sign-caller" type="text" spellcheck="false" autocomplete="off" value="0xc82a59594560a3010f336ebe2e9cc4794dcd46cf">
+      <label for="sign-borrower">Verified borrower (onBehalfOf)</label>
+      <input id="sign-borrower" type="text" spellcheck="false" autocomplete="off" value="0xc82a59594560a3010f336ebe2e9cc4794dcd46cf">
+    </div>
+    <div class="bar">
+      <label for="sign-delegator">Delegator (approveDelegation sender, distinct field)</label>
+      <input id="sign-delegator" type="text" spellcheck="false" autocomplete="off" value="0xc82a59594560a3010f336ebe2e9cc4794dcd46cf">
+      <label for="sign-delegatee">Separate verified delegatee — blank = delegation NOT REQUIRED</label>
+      <input id="sign-delegatee" type="text" spellcheck="false" autocomplete="off" value="" placeholder="blank = same-wallet path">
+      <label for="sign-delegatee-confirmed">Operator confirms delegatee is separately verified</label>
+      <input id="sign-delegatee-confirmed" type="checkbox">
+    </div>
+    <p class="note">Draw amount fixed at <b>5,000 USDC</b> = <code>5000000000</code> base units. Borrow target: Aave Pool <code>0x87870bca3f3fd6335c3f4ce8392d69350b4fa4e2</code>. Delegation target: USDC variable debt token <code>0x72e95b8931767c79ba4eee721354d6e99a61d004</code> (not the Pool). Caller and <code>onBehalfOf</code> default to the Owner wallet <code>0xc82a59594560a3010f336ebe2e9cc4794dcd46cf</code>; any USDC drawn goes to that caller (Owner wallet).</p>
+    <div class="bar">
+      <button id="sign-connect" type="button">Connect Ballet wallet</button>
+      <button id="sign-check" type="button">Check signing inputs</button>
+      <button id="sign-borrow" type="button">Request borrow signature — signing only</button>
+      <button id="sign-delegation" type="button">Request delegation signature — signing only</button>
+    </div>
+    <p class="note" id="sign-wallet-state">Wallet: not connected. Reads use the public RPC only.</p>
+    <p class="note" id="sign-validation">Signing inputs have not been checked.</p>
+    <div id="sign-out"><p class="note">The signing-only requests appear after the reads answer.</p></div>
+    <div id="sign-result"><p class="note">No signature requested.</p></div>
+  </section>
+  <section class="card" id="sec-audit"><h2>13. Execution status and audit history</h2>
     <p class="note">Every read of this run, by source contract and call: block, read timestamp, raw return, decoded value and status (read or unavailable). A read that failed is counted as failed, never as zero.</p>
     <div class="kv" id="aud-kv"></div>
     <details><summary>All reads of this run (raw and decoded)</summary><div class="scroll" id="aud-wrap"></div></details>
   </section>
 </main>
 
+<script src="./signing-only.js"></script>
 <script>
 (function () {
   'use strict';
@@ -145,6 +175,7 @@
   };
   var ACCOUNTS = [['Owner wallet', A.owner], ['Minting-rights vault', A.mintVault], ['Delta vault', A.delta]];
   var TARGET_USDC = 5000n * 1000000n;
+  var SO = (typeof window !== 'undefined' && window.EWBSigningOnly) ? window.EWBSigningOnly : null;
 
   // ── keccak-256 and selectors, derived and self-tested ─────────────
   var M = (1n << 64n) - 1n;
@@ -310,7 +341,13 @@
 
   // ── one shared state (the shared data layer) ──────────────────────
   var S = { block: null, blockTime: null, at: null, running: false, sim: null,
-    reads: [], results: {}, amount: '5000' };
+    reads: [], results: {}, amount: '5000',
+    sign: {
+      connected: false, account: null, chainId: null, walletError: '',
+      validating: false, valSeq: 0, checks: null, validation: null,
+      borrow: { status: '', raw: '', error: '', at: null },
+      delegation: { status: '', raw: '', error: '', at: null }
+    } };
 
   function el(id) { return document.getElementById(id); }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -400,11 +437,14 @@
     if (button.disabled) return;
     button.disabled = true;
     el('sim-run').disabled = true;
+    S.running = true;
     S.reads = []; S.results = {}; S.sim = null;
+    resetSign();
     var t = selfTest();
     el('sel-pill').textContent = 'Selector self-test: ' + (t.ok ? 'passed' : 'FAILED');
     el('sel-pill').className = 'pill ' + (t.ok ? 'ok' : 'bad');
     if (!t.ok) {
+      S.running = false;
       el('status').textContent = 'Self-test failed (' + t.failed.map(function (c) { return c[0]; }).join(', ') + '): refusing to read.';
       button.disabled = false; return;
     }
@@ -412,7 +452,7 @@
     el('status').textContent = 'Reading chain and block…';
     var ch = await rpc('eth_chainId', []);
     var bn = await rpc('eth_blockNumber', []);
-    if (!bn.ok) { el('pin-pill').textContent = 'Block: Unavailable'; button.disabled = false; return; }
+    if (!bn.ok) { S.running = false; el('pin-pill').textContent = 'Block: Unavailable'; button.disabled = false; return; }
     S.block = parseInt(bn.result, 16);
     var blk = await rpc('eth_getBlockByNumber', [tag(), false]);
     S.blockTime = blk.ok && blk.result && blk.result.timestamp ? new Date(parseInt(blk.result.timestamp, 16) * 1000).toISOString() : null;
@@ -549,9 +589,11 @@
       T.push(row);
     }
 
+    S.running = false;
     renderAll();
     button.disabled = false;
     el('sim-run').disabled = false;
+    validateSigning();
   }
 
   // ── the seven gates, from the same shared reads ───────────────────
@@ -618,6 +660,268 @@
     }
     g.push({ n: 7, name: 'Borrow simulation and gas estimate', need: 'eth_estimateGas with the draw, and a projected health factor', got: t7, state: s7 });
     return g;
+  }
+
+  // ── signing-only Aave workflow — wallet signature, no broadcast ─────
+  function signInput(id) { var n = el(id); return n ? String(n.value || '').trim() : ''; }
+  function signTag(s) {
+    var cls = s === 'NOT SIGNABLE' ? 'bad' : (s === 'PREPARED' || s === 'NOT REQUIRED' || s === 'SIGNING…') ? 'unv' : '';
+    return '<span class="pill ' + cls + '">' + esc(s) + '</span>';
+  }
+  function signingInputs() {
+    return {
+      caller: signInput('sign-caller'), borrower: signInput('sign-borrower'),
+      delegator: signInput('sign-delegator'), delegatee: signInput('sign-delegatee'),
+      confirmed: !!(el('sign-delegatee-confirmed') && el('sign-delegatee-confirmed').checked)
+    };
+  }
+  function resetSign() {
+    S.sign.valSeq++;
+    S.sign.validating = false;
+    S.sign.checks = null;
+    S.sign.validation = null;
+    S.sign.borrow = { status: '', raw: '', error: '', at: null };
+    S.sign.delegation = { status: '', raw: '', error: '', at: null };
+  }
+  async function signCall(to, sig, args, bh) {
+    var r = await rpc('eth_call', [{ to: to, data: enc(sig, args || []) }, bh]);
+    if (!r.ok) throw new Error(r.error || 'eth_call failed');
+    return r.result;
+  }
+  async function validateSigning() {
+    if (!SO) { renderSigningUI(); return; }
+    var seq = ++S.sign.valSeq;
+    if (!S.block || !S.at || S.running) {
+      S.sign.checks = null; S.sign.validation = null; S.sign.validating = false;
+      renderSigningUI(); return;
+    }
+    S.sign.validating = true;
+    renderSigningUI();
+    var bh = tag();
+    var inputs = signingInputs();
+    var checks = {
+      chainId: null, code: { pool: false, usdc: false, debtUsdc: false, aEthWeth: false },
+      decimals: { usdc: null, weth: null }, accountReads: {},
+      at: new Date().toISOString(), block: S.block, errors: []
+    };
+    try {
+      var ch = await rpc('eth_chainId', []);
+      if (ch.ok) checks.chainId = parseInt(ch.result, 16);
+      else checks.errors.push('eth_chainId: ' + ch.error);
+      async function codeCheck(key, addr, label) {
+        var r = await rpc('eth_getCode', [addr, bh]);
+        if (r.ok && typeof r.result === 'string') {
+          checks.code[key] = r.result !== '0x' && r.result !== '0x0';
+          if (!checks.code[key]) checks.errors.push(label + ' code is missing at block ' + S.block);
+        } else checks.errors.push(label + ' code: ' + (r.error || 'failed'));
+      }
+      await codeCheck('pool', A.pool, 'Aave Pool');
+      await codeCheck('usdc', A.usdc, 'USDC');
+      await codeCheck('debtUsdc', A.usdcDebt, 'USDC variable debt token');
+      await codeCheck('aEthWeth', A.aweth, 'aEthWETH');
+      async function decimalCheck(key, addr, label) {
+        try { checks.decimals[key] = Number(u(await signCall(addr, 'decimals()', [], bh))); }
+        catch (e) { checks.errors.push(label + ' decimals: ' + (e && e.message ? e.message : String(e))); }
+      }
+      await decimalCheck('usdc', A.usdc, 'USDC');
+      await decimalCheck('weth', A.weth, 'WETH');
+      var list = [inputs.caller, inputs.borrower, inputs.delegator, inputs.delegatee];
+      var seen = {};
+      for (var i = 0; i < list.length; i++) {
+        if (!SO.isAddress(list[i])) continue;
+        var a = list[i].toLowerCase();
+        if (seen[a]) continue;
+        seen[a] = true;
+        try {
+          var acctHex = await signCall(A.pool, 'getUserAccountData(address)', [{ v: a, t: 'address' }], bh);
+          if (ws(acctHex).length < 6) throw new Error('getUserAccountData returned fewer than 6 words');
+          checks.accountReads[a] = true;
+        } catch (e) { checks.accountReads[a] = false; checks.errors.push('account read ' + a + ': ' + (e && e.message ? e.message : String(e))); }
+      }
+    } catch (e) { checks.errors.push(e && e.message ? e.message : String(e)); }
+    if (seq !== S.sign.valSeq) return;
+    if (!S.block || !S.at) { S.sign.validating = false; renderSigningUI(); return; }
+    S.sign.checks = checks;
+    var ctx = {
+      chainId: checks.chainId, code: checks.code, decimals: checks.decimals,
+      allowedAccounts: [A.owner, A.mintVault, A.delta], accountReads: checks.accountReads,
+      pin: { block: S.block, readAt: S.at },
+      caller: inputs.caller, borrower: inputs.borrower, delegator: inputs.delegator, now: Date.now()
+    };
+    var valBorrow;
+    try { valBorrow = SO.validateBorrowRequest(SO.buildBorrowRequest({ caller: inputs.caller, onBehalfOf: inputs.borrower }), ctx); }
+    catch (e) { valBorrow = { ok: false, errors: [e && e.message ? e.message : String(e)], request: null }; }
+    var required = SO.delegationRequired({ delegator: inputs.delegator, delegatee: inputs.delegatee, delegateeConfirmed: inputs.confirmed });
+    var valDelegation;
+    if (!required) valDelegation = { ok: false, required: false, errors: ['delegation NOT REQUIRED for this path'], request: null };
+    else {
+      try { valDelegation = SO.validateDelegationRequest(SO.buildDelegationRequest({ delegator: inputs.delegator, delegatee: inputs.delegatee, delegateeConfirmed: true }), ctx); }
+      catch (e) { valDelegation = { ok: false, required: true, errors: [e && e.message ? e.message : String(e)], request: null }; }
+    }
+    S.sign.validation = { at: checks.at, block: checks.block, borrow: valBorrow, delegation: valDelegation, required: required };
+    S.sign.validating = false;
+    renderSigningUI();
+  }
+  function signatureResultCell(st) {
+    if (st && st.raw) return '<pre>' + esc(st.raw) + '</pre><p class="note">Raw signed transaction shown. No transaction hash is shown because nothing was broadcast; no approval or borrow has occurred.</p>';
+    if (st && st.error) return '<span class="bad">' + esc(st.error) + '</span>';
+    return '<span class="note">Unsigned — no signature requested yet.</span>';
+  }
+  function renderSigningUI() {
+    var host = el('sign-out');
+    var walletNode = el('sign-wallet-state');
+    var valNode = el('sign-validation');
+    var resultNode = el('sign-result');
+    if (!host) return;
+    if (!SO) {
+      if (walletNode) walletNode.textContent = 'Wallet: signing module not loaded (signing-only.js).';
+      if (valNode) valNode.textContent = 'NOT SIGNABLE — the signing-only module did not load.';
+      if (resultNode) resultNode.innerHTML = '<p class="note">No signature requested.</p>';
+      host.innerHTML = '<p class="note">Signing-only module unavailable.</p>';
+      return;
+    }
+    if (walletNode) {
+      if (!S.sign.connected) walletNode.textContent = 'Wallet: not connected' + (S.sign.walletError ? ' — ' + S.sign.walletError : '') + '. Reads use the public RPC only.';
+      else walletNode.textContent = 'Wallet: ' + S.sign.account + ' · chain ' + (S.sign.chainId === null ? 'unavailable' : String(S.sign.chainId)) + (S.sign.chainId === 1 ? ' · chain 1 VERIFIED' : ' · NOT READY — chain 1 required');
+    }
+    var validation = S.sign.validation;
+    if (valNode) {
+      if (!S.block || !S.at || S.running) valNode.textContent = 'NOT VERIFIED — no fresh pinned read; signing controls are disabled. Press Read Mainnet and wait for it to finish.';
+      else if (S.sign.validating) valNode.textContent = 'Checking signing inputs at pinned block #' + S.block + ' (read-only RPC)…';
+      else if (!validation) valNode.textContent = 'Not checked at pinned block #' + S.block + '.';
+      else {
+        var errs = [];
+        if (validation.borrow && !validation.borrow.ok) errs = errs.concat(validation.borrow.errors || []);
+        if (validation.delegation && validation.delegation.required && !validation.delegation.ok) errs = errs.concat(validation.delegation.errors || []);
+        valNode.textContent = errs.length ? ('Blocked: ' + errs.join('; ')) : ('Checked at pinned block #' + validation.block + ' — the signed-read checks passed; signature controls enabled.');
+      }
+    }
+    var inputs = signingInputs();
+    var required = SO.delegationRequired({ delegator: inputs.delegator, delegatee: inputs.delegatee, delegateeConfirmed: inputs.confirmed });
+    var reqB = null, reqD = null, reqBErr = '', reqDErr = '';
+    try { reqB = SO.buildBorrowRequest({ caller: inputs.caller, onBehalfOf: inputs.borrower }); }
+    catch (e) { reqBErr = e && e.message ? e.message : String(e); }
+    if (required) {
+      try { reqD = SO.buildDelegationRequest({ delegator: inputs.delegator, delegatee: inputs.delegatee, delegateeConfirmed: true }); }
+      catch (e) { reqDErr = e && e.message ? e.message : String(e); }
+    }
+    var walletOk = S.sign.connected && S.sign.chainId === 1;
+    var bValid = !!(validation && validation.borrow && validation.borrow.ok);
+    var dValid = !!(required && validation && validation.delegation && validation.delegation.required && validation.delegation.ok);
+    var bBusy = !!(S.sign.borrow && S.sign.borrow.status === 'SIGNING…');
+    var dBusy = !!(S.sign.delegation && S.sign.delegation.status === 'SIGNING…');
+    var bBtn = el('sign-borrow'), dBtn = el('sign-delegation');
+    if (bBtn) bBtn.disabled = false;
+    if (dBtn) dBtn.disabled = false;
+
+    var html = '<table><thead><tr><th>Request</th><th>Status</th><th>Chain</th><th>Sender</th><th>Target (contract)</th><th>Value</th><th>Selector / function</th><th>Decoded arguments</th><th>Calldata for operator review</th><th>Wallet result</th></tr></thead><tbody>';
+    var bStatus = S.sign.borrow.status || SO.STATUS.PREPARED;
+    if (reqB) {
+      html += '<tr><td><b>Borrow</b><br><span class="muted">' + esc(SO.SIGS.borrow) + '</span></td><td>' + signTag(bStatus) + '</td>' +
+        '<td class="mono">' + esc(String(reqB.chainId)) + '</td><td class="mono">' + esc(reqB.from) + '</td><td class="mono">' + esc(reqB.to) + '</td><td class="mono">0 ETH (0x0)</td>' +
+        '<td><code>' + esc(reqB.selector) + '</code><br><code>' + esc(reqB.function) + '</code></td>' +
+        '<td class="mono">asset ' + esc(reqB.asset) + ' (USDC)<br>amount ' + esc(reqB.amount) + ' (5,000 USDC)<br>interestRateMode ' + esc(String(reqB.interestRateMode)) + ' (variable)<br>referralCode ' + esc(String(reqB.referralCode)) + '<br>onBehalfOf ' + esc(reqB.onBehalfOf) + '</td>' +
+        '<td><pre>' + esc(reqB.calldata) + '</pre></td><td>' + signatureResultCell(S.sign.borrow) + '</td></tr>';
+    } else {
+      html += '<tr><td><b>Borrow</b></td><td>' + signTag(bStatus) + '</td><td colspan="8" class="muted">Invalid borrow inputs: ' + esc(reqBErr || 'could not encode the request') + '</td></tr>';
+    }
+    if (!required) {
+      html += '<tr><td><b>Delegation</b><br><span class="muted">approveDelegation(delegatee, amount)</span></td><td>' + signTag('NOT REQUIRED') + '</td><td colspan="8" class="muted">Same-wallet path (delegatee blank or equal to the delegator), or the delegatee is not confirmed as a separately verified intended borrower. No delegation signature request is presented; the Owner wallet is not substituted as delegatee.</td></tr>';
+    } else if (reqD) {
+      var dStatus = S.sign.delegation.status || SO.STATUS.PREPARED;
+      html += '<tr><td><b>Delegation</b><br><span class="muted">' + esc(SO.SIGS.approveDelegation) + '</span></td><td>' + signTag(dStatus) + '</td>' +
+        '<td class="mono">' + esc(String(reqD.chainId)) + '</td><td class="mono">' + esc(reqD.from) + ' (delegator)</td><td class="mono">' + esc(reqD.to) + '</td><td class="mono">0 ETH (0x0)</td>' +
+        '<td><code>' + esc(reqD.selector) + '</code><br><code>' + esc(reqD.function) + '</code></td>' +
+        '<td class="mono">delegatee ' + esc(reqD.delegatee) + '<br>amount ' + esc(reqD.amount) + ' (5,000 USDC)</td>' +
+        '<td><pre>' + esc(reqD.calldata) + '</pre></td><td>' + signatureResultCell(S.sign.delegation) + '</td></tr>';
+    } else {
+      html += '<tr><td><b>Delegation</b></td><td>' + signTag(SO.STATUS.PREPARED) + '</td><td colspan="8" class="muted">Invalid delegation inputs: ' + esc(reqDErr || 'could not encode the request') + '</td></tr>';
+    }
+    html += '</tbody></table>';
+    host.innerHTML = html;
+
+    if (resultNode) {
+      var b = S.sign.borrow, d = S.sign.delegation;
+      if (b && b.raw) {
+        resultNode.innerHTML = '<p class="note"><span class="pill">SIGNED — NOT BROADCAST</span> The borrow request was signed by the wallet; the raw signed transaction is shown above. No transaction hash is shown because no RPC or service received the signed transaction. No approval or borrow has occurred. Gate 3 FAIL, Gate 5 FAIL, Gate 7 OPEN and F-12–F-14 remain unchanged.</p>';
+      } else if (b && b.status === SO.STATUS.NOT_SIGNABLE) {
+        resultNode.innerHTML = '<p class="note"><span class="pill bad">NOT SIGNABLE</span> ' + esc(b.error || 'The wallet could not provide a signing-only result.') + ' Nothing was broadcast.</p>';
+      } else if (b && b.error) {
+        resultNode.innerHTML = '<p class="note"><span class="pill unv">PREPARED</span> Not signed: ' + esc(b.error) + ' Nothing was broadcast.</p>';
+      } else if (d && d.raw) {
+        resultNode.innerHTML = '<p class="note"><span class="pill">SIGNED — NOT BROADCAST</span> The delegation request was signed by the wallet; the raw signed transaction is shown above. No transaction hash is shown because no RPC or service received the signed transaction. No approval or borrow has occurred.</p>';
+      } else if (d && d.status === SO.STATUS.NOT_SIGNABLE) {
+        resultNode.innerHTML = '<p class="note"><span class="pill bad">NOT SIGNABLE</span> ' + esc(d.error || 'The wallet could not provide a signing-only result.') + ' Nothing was broadcast.</p>';
+      } else if (d && d.error) {
+        resultNode.innerHTML = '<p class="note"><span class="pill unv">PREPARED</span> Not signed: ' + esc(d.error) + ' Nothing was broadcast.</p>';
+      } else {
+        resultNode.innerHTML = '<p class="note">No signature requested. The requests above are <b>PREPARED</b>, unsigned payloads. Nothing has been signed, approved, borrowed or broadcast.</p>';
+      }
+    }
+  }
+  function connectSigning() {
+    if (!SO) { S.sign.walletError = 'signing-only.js did not load'; renderSigningUI(); return; }
+    var provider = (typeof window !== 'undefined') ? window.ethereum : null;
+    if (!provider) { S.sign.connected = false; S.sign.walletError = 'No injected wallet (window.ethereum) is available.'; renderSigningUI(); return; }
+    S.sign.walletError = '';
+    SO.connectWallet(provider).then(function (info) {
+      S.sign.connected = true; S.sign.account = info.account; S.sign.chainId = info.chainId; S.sign.walletError = '';
+      renderSigningUI(); validateSigning();
+    }).catch(function (e) {
+      S.sign.connected = false; S.sign.walletError = e && e.message ? e.message : String(e); renderSigningUI();
+    });
+  }
+  async function ensureSigningChain() {
+    if (!SO || !S.sign.connected || !window.ethereum) return false;
+    try {
+      var cid = await SO.walletChainId(window.ethereum);
+      S.sign.chainId = cid;
+      if (cid !== 1) S.sign.walletError = 'Wallet is on chain ' + String(cid) + ', not 1 — signing blocked.';
+      else S.sign.walletError = '';
+      return cid === 1;
+    } catch (e) { S.sign.walletError = 'Wallet chain check failed: ' + (e && e.message ? e.message : String(e)); return false; }
+  }
+  async function signBorrowAction() {
+    if (!SO) return;
+    var btn = el('sign-borrow'); if (btn && btn.disabled) return;
+    if (!S.sign.connected) { S.sign.walletError = 'Connect a wallet before requesting a signature.'; renderSigningUI(); return; }
+    await validateSigning();
+    var v = S.sign.validation;
+    if (!v || !v.borrow || !v.borrow.ok) { renderSigningUI(); return; }
+    if (!(await ensureSigningChain())) { renderSigningUI(); return; }
+    var inputs = signingInputs(), req;
+    try { req = SO.buildBorrowRequest({ caller: inputs.caller, onBehalfOf: inputs.borrower }); }
+    catch (e) { S.sign.borrow = { status: SO.STATUS.NOT_SIGNABLE, raw: null, error: e && e.message ? e.message : String(e), at: new Date().toISOString() }; renderSigningUI(); return; }
+    S.sign.borrow = { status: 'SIGNING…', raw: null, error: '', at: null };
+    renderSigningUI();
+    var res = await SO.signTransactionOnly(window.ethereum, req);
+    S.sign.borrow = { status: res.status, raw: res.raw, error: res.error, at: new Date().toISOString() };
+    renderSigningUI();
+  }
+  async function signDelegationAction() {
+    if (!SO) return;
+    var btn = el('sign-delegation'); if (btn && btn.disabled) return;
+    if (!S.sign.connected) { S.sign.walletError = 'Connect a wallet before requesting a signature.'; renderSigningUI(); return; }
+    var inputs = signingInputs();
+    if (!SO.delegationRequired({ delegator: inputs.delegator, delegatee: inputs.delegatee, delegateeConfirmed: inputs.confirmed })) { renderSigningUI(); return; }
+    await validateSigning();
+    var v = S.sign.validation;
+    if (!v || !v.delegation || !v.delegation.required || !v.delegation.ok) { renderSigningUI(); return; }
+    if (!(await ensureSigningChain())) { renderSigningUI(); return; }
+    var req;
+    try { req = SO.buildDelegationRequest({ delegator: inputs.delegator, delegatee: inputs.delegatee, delegateeConfirmed: true }); }
+    catch (e) { S.sign.delegation = { status: SO.STATUS.NOT_SIGNABLE, raw: null, error: e && e.message ? e.message : String(e), at: new Date().toISOString() }; renderSigningUI(); return; }
+    S.sign.delegation = { status: 'SIGNING…', raw: null, error: '', at: null };
+    renderSigningUI();
+    var res = await SO.signTransactionOnly(window.ethereum, req);
+    S.sign.delegation = { status: res.status, raw: res.raw, error: res.error, at: new Date().toISOString() };
+    renderSigningUI();
+  }
+  var signTimer = null;
+  function signingInputsChanged() {
+    resetSign(); renderSigningUI();
+    if (signTimer) clearTimeout(signTimer);
+    signTimer = setTimeout(function () { signTimer = null; validateSigning(); }, 500);
   }
 
   function renderAll() {
@@ -833,7 +1137,7 @@
       ['Run', esc('block ' + S.block + ' — ' + utc(S.at) + ' (' + utc(S.blockTime) + ')')],
       ['Reads', esc(String(S.reads.length)) + ' — <span class="ok">' + okN + ' answered</span>' + (badN ? ' · <span class="unv">' + badN + ' unavailable</span>' : '')],
       ['Verdict', fails ? '<span class="bad">NOT READY</span>' : (opens ? '<span class="unv">INCOMPLETE</span>' : '<span class="ok">READY</span>')],
-      ['Execution', 'read-only: no transaction, no signature, no approval, no wallet']
+      ['Execution', 'reads read-only; wallet signing-only on explicit request; no transaction, no approval, no broadcast']
     ]);
     el('aud-wrap').innerHTML = table(['Section', 'Value', 'Source contract', 'Call', 'Block', 'Read at', 'Status'],
       S.reads.map(function (r) {
@@ -841,6 +1145,7 @@
           (r.args ? '<br><span class="muted mono">' + esc(r.args) + '</span>' : ''), esc(String(r.block)), esc(utc(r.at)),
           r.ok ? '<span class="ok">read</span>' : unv(r.detail)];
       }));
+    renderSigningUI();
   }
 
   function cfgTxt(c) {
@@ -925,8 +1230,10 @@
   });
   el('run').addEventListener('click', function () {
     readAll().catch(function (e) {
+      S.running = false;
       el('status').textContent = 'Stopped: ' + (e && e.message ? e.message : String(e));
       el('run').disabled = false; el('sim-run').disabled = !S.block;
+      renderSigningUI();
     });
   });
   el('sim-run').addEventListener('click', function () {
@@ -935,11 +1242,21 @@
       el('sim-run').disabled = false;
     });
   });
+  el('sign-connect').addEventListener('click', connectSigning);
+  el('sign-check').addEventListener('click', function () { validateSigning(); });
+  el('sign-borrow').addEventListener('click', function () { signBorrowAction(); });
+  el('sign-delegation').addEventListener('click', function () { signDelegationAction(); });
+  ['sign-caller', 'sign-borrower', 'sign-delegator', 'sign-delegatee'].forEach(function (id) {
+    el(id).addEventListener('input', signingInputsChanged);
+    el(id).addEventListener('change', signingInputsChanged);
+  });
+  el('sign-delegatee-confirmed').addEventListener('change', signingInputsChanged);
   // expose the shared layer for read-only inspection in a browser test
   window.EWBStackPanel = S;
   var t = selfTest();
   el('sel-pill').textContent = 'Selector self-test: ' + (t.ok ? 'passed' : 'FAILED');
   el('sel-pill').className = 'pill ' + (t.ok ? 'ok' : 'bad');
+  renderSigningUI();
 })();
 </script>
 </body>
