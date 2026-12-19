@@ -1,0 +1,186 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ewb-readiness-report/v1/schema.json",
+  "title": "EWB readiness report v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema", "targetCommit", "generatedAt", "chain", "chainId", "foundry", "defects",
+    "defectsNote", "determinism", "pinnedBlock", "blockTimestamp", "rpc", "rpcIsPublic",
+    "rpcFallback", "rpcTimeoutMs", "rpcEndpointsUsed", "rpcEndpointSuccesses",
+    "rpcEndpointFailures", "rpcFallbackUsed", "rpcFallbackAttempted", "readAt",
+    "readsAnswered", "readsUnavailable", "targetUsdc", "operator", "claimedBasis",
+    "verdict", "gates", "reads", "values", "comparison", "knownUnavailable", "authorisation"
+  ],
+  "properties": {
+    "schema": { "const": "ewb-readiness-report/v1" },
+    "targetCommit": { "type": ["string", "null"], "pattern": "^[0-9a-fA-F]{7,40}$" },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "chain": {
+      "type": "object",
+      "required": ["id", "expectedId", "name", "pinnedBlock"],
+      "properties": {
+        "id": { "type": ["number", "null"] },
+        "expectedId": { "const": 1 },
+        "name": { "type": ["string", "null"] },
+        "pinnedBlock": { "type": ["number", "null"] }
+      }
+    },
+    "chainId": { "type": ["number", "null"] },
+    "foundry": {
+      "type": "object",
+      "required": ["build", "test", "ringfence", "verifyV3", "evidence", "note"],
+      "properties": {
+        "build": { "type": "string" },
+        "test": { "type": "string" },
+        "ringfence": { "type": "string" },
+        "verifyV3": { "type": "string" },
+        "evidence": { "type": ["string", "null"] },
+        "note": { "type": "string" }
+      }
+    },
+    "defects": { "type": "array", "items": { "type": "string" } },
+    "defectsNote": { "type": "string" },
+    "determinism": {
+      "type": "object",
+      "required": ["variableFields", "stableFields"],
+      "properties": {
+        "variableFields": { "type": "array", "items": { "type": "string" } },
+        "stableFields": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "pinnedBlock": { "type": "number", "exclusiveMinimum": 0 },
+    "blockTimestamp": { "type": ["string", "null"], "format": "date-time" },
+    "rpc": { "type": "string" },
+    "rpcIsPublic": { "type": "boolean" },
+    "rpcFallback": { "type": ["string", "null"] },
+    "rpcTimeoutMs": { "type": "number", "exclusiveMinimum": 0 },
+    "rpcEndpointsUsed": { "type": "array", "items": { "type": "string" } },
+    "rpcEndpointSuccesses": { "type": "object", "additionalProperties": { "type": "number" } },
+    "rpcEndpointFailures": { "type": "object", "additionalProperties": { "type": "number" } },
+    "rpcFallbackUsed": { "type": "boolean" },
+    "rpcFallbackAttempted": { "type": "boolean" },
+    "readAt": { "type": "string", "format": "date-time" },
+    "readsAnswered": { "type": "number" },
+    "readsUnavailable": { "type": "number" },
+    "targetUsdc": { "type": "string" },
+    "operator": {
+      "type": "object",
+      "required": ["name", "confirmed", "confirmedAt", "delegatee", "amountUsdc", "deadline", "source", "errors"],
+      "properties": {
+        "name": { "type": ["string", "null"] },
+        "confirmed": { "type": "boolean" },
+        "confirmedAt": { "type": ["string", "null"], "format": "date-time" },
+        "delegatee": { "type": ["string", "null"] },
+        "delegateeName": { "type": ["string", "null"] },
+        "amountUsdc": { "type": "string" },
+        "deadline": { "type": ["string", "null"], "format": "date-time" },
+        "source": { "type": "string" },
+        "statement": { "type": ["string", "null"] },
+        "errors": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "claimedBasis": { "type": "string" },
+    "verdict": { "type": "string" },
+    "gates": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "status", "evidence", "need", "block", "readAt", "reason", "remediation"],
+        "properties": {
+          "id": { "type": "number" },
+          "name": { "type": "string" },
+          "status": { "enum": ["PASS", "FAIL", "OPEN"] },
+          "evidence": { "type": "string" },
+          "need": { "type": "string" },
+          "block": { "type": ["number", "null"] },
+          "readAt": { "type": ["string", "null"] },
+          "reason": { "type": ["string", "null"] },
+          "remediation": { "type": ["string", "null"] },
+          "estimateBlockTag": { "type": "string" },
+          "estimateEndpoint": { "type": ["string", "null"] },
+          "estimateAttempts": { "type": "array" }
+        }
+      }
+    },
+    "reads": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["section", "label", "contract", "call", "args", "block", "blockScope", "readAt", "status", "detail", "endpoint", "attempts", "hasValue", "value"],
+        "properties": {
+          "section": { "type": "string" },
+          "label": { "type": "string" },
+          "contract": { "type": "string" },
+          "call": { "type": "string" },
+          "args": { "type": "string" },
+          "block": { "type": ["number", "null"] },
+          "blockScope": { "type": ["string", "null"] },
+          "readAt": { "type": ["string", "null"] },
+          "status": { "enum": ["read", "unavailable"] },
+          "detail": { "type": ["string", "null"] },
+          "endpoint": { "type": ["string", "null"] },
+          "attempts": { "type": "array" },
+          "hasValue": { "type": "boolean" },
+          "value": {}
+        }
+      }
+    },
+    "values": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["status", "value"],
+        "properties": {
+          "status": { "enum": ["read", "unavailable"] },
+          "value": {},
+          "error": { "type": "string" }
+        }
+      }
+    },
+    "comparison": {
+      "type": "object",
+      "required": ["previousGeneratedAt", "previousPinnedBlock", "changed"],
+      "properties": {
+        "previousGeneratedAt": { "type": ["string", "null"] },
+        "previousPinnedBlock": { "type": ["number", "null"] },
+        "changed": {
+          "type": "object",
+          "required": ["gates", "values"],
+          "properties": {
+            "gates": { "type": "array" },
+            "values": { "type": "array" }
+          }
+        }
+      }
+    },
+    "knownUnavailable": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["call", "contract", "label", "status", "detail", "treatment", "gateInputs"],
+        "properties": {
+          "call": { "type": "string" },
+          "contract": { "type": "string" },
+          "label": { "type": "string" },
+          "status": { "enum": ["read", "unavailable"] },
+          "detail": { "type": ["string", "null"] },
+          "treatment": { "type": "string" },
+          "gateInputs": { "type": "array" }
+        }
+      }
+    },
+    "authorisation": {
+      "type": "object",
+      "required": ["drawdownAuthorised", "signedBy", "walletAction"],
+      "additionalProperties": false,
+      "properties": {
+        "drawdownAuthorised": { "const": false },
+        "signedBy": { "const": null },
+        "walletAction": { "const": "none" }
+      }
+    }
+  }
+}

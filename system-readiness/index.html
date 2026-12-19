@@ -191,9 +191,14 @@
     </div>
     <p class="note" id="report-status">Read Mainnet first; the report uses the pinned block, every read and its status.</p>
     <div id="report-wrap"><p class="note">No saved report yet.</p></div>
+    <details id="report-history-wrap" style="margin-top:10px">
+      <summary>Saved report history — historical downloads</summary>
+      <div id="report-history"><p class="note">No saved reports.</p></div>
+    </details>
   </section>
 </main>
 
+<script src="./readiness-core.js"></script>
 <script>
 (function () {
   'use strict';
@@ -321,7 +326,7 @@
   var S = { block: null, at: null, reads: [], results: {}, sim: null, done: false, report: null };
 
   function el(id) { return document.getElementById(id); }
-  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function esc(s) { return CORE.escapeHtml(s); }
   function sh(a) { return a && a.length > 14 ? a.slice(0, 8) + '…' + a.slice(-4) : String(a); }
   function ad(a) { return '<span class="addr" title="' + esc(a) + '">' + esc(sh(a)) + '</span>'; }
   function unv(t) { return '<span class="unv">Unavailable' + (t ? ' · ' + esc(t) : '') + '</span>'; }
@@ -334,7 +339,12 @@
   }
   function rec(section, label, contract, call, args, ok, detail, info) {
     var rpcInfo = info || {};
-    S.reads.push({ section: section, label: label, contract: contract, call: call, args: args || '', block: S.block, at: S.at, ok: ok, detail: detail || '',
+    var hasBlock = Object.prototype.hasOwnProperty.call(rpcInfo, 'block');
+    S.reads.push({ section: section, label: label, contract: contract, call: call, args: args || '',
+      block: hasBlock ? rpcInfo.block : S.block, blockScope: rpcInfo.blockScope || (S.block ? 'pinned' : null),
+      at: S.at, ok: ok, detail: detail || '',
+      value: rpcInfo.value !== undefined ? CORE.norm(rpcInfo.value) : null,
+      hasValue: rpcInfo.value !== undefined,
       endpoint: rpcInfo.endpoint || null, attempts: Array.isArray(rpcInfo.attempts) ? rpcInfo.attempts : [] });
   }
   function rpcFailure(endpoint) { RPC_FAILED[endpoint] = (RPC_FAILED[endpoint] || 0) + 1; }
@@ -404,11 +414,11 @@
     if (!r.ok) { rec(section, label, contract, sig, at, false, r.error, r); return { ok: false, error: r.error, endpoint: r.endpoint || null, attempts: r.attempts || [] }; }
     try {
       var v = dec(r.result);
-      rec(section, label, contract, sig, at, true, '', r);
+      rec(section, label, contract, sig, at, true, '', Object.assign({}, r, { value: v }));
       return { ok: true, value: v, endpoint: r.endpoint || null, attempts: r.attempts || [] };
     } catch (e) {
       var m = e && e.message ? e.message : 'decode failed';
-      rec(section, label, contract, sig, at, false, m, r);
+      rec(section, label, contract, sig, at, false, m, Object.assign({}, r, { value: null }));
       return { ok: false, error: m, endpoint: r.endpoint || null, attempts: r.attempts || [] };
     }
   }
@@ -478,6 +488,13 @@
   var REPORT_LIMIT = 12;
   var OP_SCHEMA = 'ewb-operator-confirmation/v1';
   var OP_STORE = 'ewb-system-readiness-operator/v1';
+  var TARGET_COMMIT = (function () {
+    try {
+      var c = new URLSearchParams(location.search).get('commit');
+      return c && /^[0-9a-f]{7,40}$/i.test(c) ? c : null;
+    } catch (e) { return null; }
+  })();
+  var CORE = window.EWBReadinessCore;
 
   function loadOperatorRecord() {
     try {
@@ -493,22 +510,7 @@
     catch (e) { return { ok: false, error: e && e.message ? e.message : 'localStorage write failed' }; }
   }
   function validateOperatorRecord(record, selectionName) {
-    var errors = [];
-    if (!record || typeof record !== 'object') return { ok: false, errors: ['no operator confirmation record saved'], record: record || null };
-    if (record.schema !== OP_SCHEMA) errors.push('record schema is not ' + OP_SCHEMA);
-    if (record.confirmed !== true) errors.push('explicit confirmation is not recorded');
-    if (!record.name || !String(record.name).trim()) errors.push('operator name is missing');
-    if (!record.confirmedAt || isNaN(Date.parse(record.confirmedAt))) errors.push('confirmation timestamp is missing or invalid');
-    var expected = accountAddress(selectionName);
-    if (!expected) errors.push('selected onBehalfOf is not a known account');
-    if (!record.delegatee || !/^0x[0-9a-fA-F]{40}$/.test(String(record.delegatee))) errors.push('confirmed delegatee address is missing or invalid');
-    else if (expected && String(record.delegatee).toLowerCase() !== expected.toLowerCase()) errors.push('confirmed delegatee does not match the selected onBehalfOf account');
-    var amount = usdcBase(record.amountUsdc);
-    if (amount === null) errors.push('confirmed amount is missing or not a USDC amount');
-    else if (amount !== TARGET_USDC) errors.push('confirmed amount is not exactly 5,000 USDC');
-    if (!record.deadline || isNaN(Date.parse(record.deadline))) errors.push('deadline is missing or not a valid date');
-    else if (Date.parse(record.deadline) <= Date.now()) errors.push('deadline is not in the future');
-    return { ok: errors.length === 0, errors: errors, record: record };
+    return CORE.validateOperatorRecord(record, accountAddress(selectionName), Date.now());
   }
   function renderOperatorUI() {
     var pill = el('op-pill');
@@ -561,25 +563,10 @@
     return (d.textContent || '').replace(/\s+/g, ' ').trim();
   }
   function loadReports() {
-    try {
-      var raw = localStorage.getItem(REPORT_STORE);
-      if (!raw) return { ok: true, history: [] };
-      var data = JSON.parse(raw);
-      if (!data || !Array.isArray(data.history)) {
-        return { ok: false, history: [], error: 'the saved report store is not a history list' };
-      }
-      return { ok: true, history: data.history.filter(function (x) { return x && x.schema === REPORT_SCHEMA; }) };
-    } catch (e) {
-      return { ok: false, history: [], error: e && e.message ? e.message : 'localStorage read failed' };
-    }
+    return CORE.loadReportStore(localStorage, REPORT_STORE);
   }
   function saveReports(history) {
-    try {
-      localStorage.setItem(REPORT_STORE, JSON.stringify({ schema: 'ewb-system-readiness-report-store/v1', history: history }));
-      return { ok: true };
-    } catch (e) {
-      return { ok: false, error: e && e.message ? e.message : 'localStorage write failed' };
-    }
+    return CORE.saveReportStore(localStorage, REPORT_STORE, history);
   }
   function reportReady() { return !!(S.done && S.block && S.reads && S.reads.length); }
   function isCallResult(node) {
@@ -589,77 +576,10 @@
     return keys.every(function (k) { return k === 'ok' || k === 'value' || k === 'error'; });
   }
   function collectValues() {
-    var out = {};
-    function walk(node, path) {
-      if (!node || typeof node !== 'object') return;
-      if (isCallResult(node)) {
-        if (node.ok && node.value && typeof node.value === 'object' && !Array.isArray(node.value)) {
-          Object.keys(node.value).forEach(function (k) {
-            out[(path ? path + '.' : '') + k] = { status: 'read', value: norm(node.value[k]) };
-          });
-        } else if (node.ok) {
-          out[path || 'result'] = { status: 'read', value: norm(node.value) };
-        } else {
-          out[path || 'result'] = { status: 'unavailable', value: null, error: node.error || 'unavailable' };
-        }
-        return;
-      }
-      if (Array.isArray(node)) {
-        node.forEach(function (item, i) {
-          var name = item && typeof item === 'object' && item.symbol ? item.symbol : String(i);
-          walk(item, path + '[' + name + ']');
-        });
-        return;
-      }
-      Object.keys(node).forEach(function (k) { walk(node[k], path ? path + '.' + k : k); });
-    }
-    walk(S.results || {}, 'results');
-    if (S.sim) {
-      out['simulation.amount'] = { status: 'read', value: S.sim.amount };
-      out['simulation.baseUnits'] = { status: 'read', value: S.sim.baseUnits };
-      out['simulation.onBehalfOf'] = { status: 'read', value: S.sim.ob };
-      out['simulation.caller'] = { status: 'read', value: S.sim.caller };
-      out['simulation.block'] = { status: 'read', value: S.sim.block };
-      out['simulation.at'] = { status: 'read', value: S.sim.at };
-      out['simulation.estimateBlockTag'] = { status: 'read', value: S.sim.estimateBlockTag || 'latest' };
-      out['simulation.estimateEndpoint'] = S.sim.estimate.endpoint
-        ? { status: 'read', value: S.sim.estimate.endpoint }
-        : { status: 'unavailable', value: null, error: 'no endpoint recorded' };
-      out['simulation.estimate'] = S.sim.estimate.ok
-        ? { status: 'read', value: S.sim.estimate.value.toString() }
-        : { status: 'unavailable', value: null, error: S.sim.estimate.error || 'unavailable' };
-      out['simulation.healthFactor'] = S.sim.hf.ok
-        ? { status: 'read', value: S.sim.hf.value.toString() }
-        : { status: 'unavailable', value: null, error: S.sim.hf.error || 'unavailable' };
-    } else {
-      out['simulation.estimate'] = { status: 'unavailable', value: null, error: 'not simulated' };
-      out['simulation.healthFactor'] = { status: 'unavailable', value: null, error: 'not simulated' };
-    }
-    return out;
+    return CORE.collectValues(S.results, S.sim);
   }
   function compareReports(current, previous) {
-    var out = {
-      previousGeneratedAt: previous && previous.generatedAt ? previous.generatedAt : null,
-      previousPinnedBlock: previous && previous.pinnedBlock !== undefined && previous.pinnedBlock !== null ? previous.pinnedBlock : null,
-      changed: { gates: [], values: [] }
-    };
-    if (!previous) return out;
-    var prevGates = {};
-    (previous.gates || []).forEach(function (g) { if (g && g.id !== undefined) prevGates[g.id] = g; });
-    (current.gates || []).forEach(function (g) {
-      var p = prevGates[g.id];
-      if (!p || p.status !== g.status) {
-        out.changed.gates.push({ id: g.id, name: g.name, previous: p ? p.status : null, current: g.status });
-      }
-    });
-    var pv = previous.values || {}, cv = current.values || {};
-    var keys = Object.keys(cv);
-    Object.keys(pv).forEach(function (k) { if (keys.indexOf(k) === -1) keys.push(k); });
-    keys.sort().forEach(function (k) {
-      var a = pv[k], b = cv[k];
-      if (stable(a) !== stable(b)) out.changed.values.push({ key: k, previous: a || null, current: b || null });
-    });
-    return out;
+    return CORE.compareReports(current, previous);
   }
   function buildReport(previous) {
     var G = gates();
@@ -667,14 +587,26 @@
     var opens = G.filter(function (x) { return x.state === 'open'; }).length;
     var okN = S.reads.filter(function (r) { return r.ok; }).length;
     var badN = S.reads.filter(function (r) { return !r.ok; }).length;
-    var chosenAmount = usdcBase(el('sim-usdc').value);
     var opRecord = loadOperatorRecord();
     var opCheck = validateOperatorRecord(opRecord, el('onbehalf').value);
     var verdictCode = fails ? 'NOT READY' : (opens ? 'INCOMPLETE' : 'READY');
+    var chainId = S.results && S.results.chainId !== undefined ? S.results.chainId : null;
     var report = {
       schema: REPORT_SCHEMA,
+      targetCommit: TARGET_COMMIT,
       generatedAt: new Date().toISOString(),
-      chainId: S.results && S.results.chainId !== undefined ? S.results.chainId : null,
+      chain: { id: chainId, expectedId: 1, name: chainId === 1 ? 'Ethereum Mainnet' : null, pinnedBlock: S.block },
+      chainId: chainId,
+      foundry: { build: 'not run', test: 'not run', ringfence: 'not run', verifyV3: 'not run', evidence: null,
+        note: 'Foundry results are not read by this page.' },
+      defects: CORE.DEFECT_IDS.slice(),
+      defectsNote: 'recorded audit identifiers; not re-read by this page',
+      determinism: {
+        variableFields: ['generatedAt', 'readAt', 'reads[].readAt', 'gates[].readAt', 'operator.confirmedAt', 'simulation.at'],
+        stableFields: ['schema', 'targetCommit', 'chain', 'pinnedBlock', 'blockTimestamp', 'rpc', 'gates[].status',
+          'gates[].evidence', 'reads[].status', 'reads[].endpoint', 'reads[].attempts', 'reads[].value', 'values',
+          'comparison.changed', 'knownUnavailable', 'defects', 'authorisation']
+      },
       pinnedBlock: S.block,
       blockTimestamp: S.blockTime || null,
       rpc: RPC,
@@ -725,8 +657,11 @@
         return gate;
       }),
       reads: S.reads.map(function (r) {
-        return { section: r.section, label: r.label, contract: r.contract, call: r.call, args: r.args || '', block: r.block, readAt: r.at,
-          status: r.ok ? 'read' : 'unavailable', detail: r.detail || null, endpoint: r.endpoint || null, attempts: r.attempts || [] };
+        return { section: r.section, label: r.label, contract: r.contract, call: r.call, args: r.args || '',
+          block: r.block, blockScope: r.blockScope || (S.block ? 'pinned' : null), readAt: r.at,
+          status: r.ok ? 'read' : 'unavailable', detail: r.detail || null, endpoint: r.endpoint || null,
+          attempts: r.attempts || [], hasValue: r.hasValue === true,
+          value: r.hasValue === true ? CORE.norm(r.value) : null };
       }),
       values: collectValues(),
       comparison: { previousGeneratedAt: null, previousPinnedBlock: null, changed: { gates: [], values: [] } },
@@ -737,10 +672,14 @@
           treatment: 'kept Unavailable when the call reverts; never substituted with zero; no gate consumes it',
           gateInputs: [] }
       ],
-      authorisation: { drawdownAuthorised: false, signedBy: null, walletAction: 'none' }
+      authorisation: CORE.authorisation()
     };
     report.comparison = compareReports(report, previous);
     return report;
+  }
+  function truncateText(s) {
+    s = String(s == null ? '' : s);
+    return s.length > 180 ? s.slice(0, 177) + '…' : s;
   }
   function reportValueText(entry) {
     if (!entry) return '—';
@@ -772,6 +711,15 @@
     }
     el('report-save').disabled = !ready;
     el('report-download').disabled = !(ready || saved);
+    var historyNode = el('report-history');
+    if (historyNode) {
+      if (!store.ok) historyNode.innerHTML = '<p class="note unv">Local storage could not be read: ' + esc(store.error) + '.</p>';
+      else if (!history.length) historyNode.innerHTML = '<p class="note">No saved reports.</p>';
+      else historyNode.innerHTML = table(['Saved at', 'Block', 'Verdict', 'Historical download'], history.map(function (r, i) {
+        return [esc(utc(r.generatedAt)), esc(String(r.pinnedBlock)), esc(r.verdict || '—'),
+          '<button type="button" class="ghost" data-history-index="' + i + '">Download historical JSON</button>'];
+      }));
+    }
     var wrap = el('report-wrap');
     if (!ready) {
       if (!saved) {
@@ -804,10 +752,13 @@
     ]);
     var note = store.ok ? '' : '<p class="note unv">Local storage could not be read: ' + esc(store.error) + '. The current report can still be downloaded.</p>';
     var gateTable = ch.gates.length
-      ? table(['Gate', 'Name', 'Previous', 'Current'], ch.gates.map(function (x) {
-          return [esc(String(x.id)), esc(x.name || ''), esc(x.previous || '—'), esc(x.current || '—')];
+      ? table(['Gate', 'Name', 'Previous', 'Current', 'Changed'], ch.gates.map(function (x) {
+          var prev = esc(x.previousStatus || x.previous || '—') + (x.previousEvidence ? '<br><span class="muted">' + esc(truncateText(x.previousEvidence)) + '</span>' : '');
+          var cur = esc(x.currentStatus || x.current || '—') + (x.currentEvidence ? '<br><span class="muted">' + esc(truncateText(x.currentEvidence)) + '</span>' : '');
+          var flags = [x.added ? 'added' : null, x.removed ? 'removed' : null, x.statusChanged ? 'status' : null, x.evidenceChanged ? 'evidence' : null].filter(Boolean).join(', ') || 'changed';
+          return [esc(String(x.id)), esc(x.name || ''), prev, cur, esc(flags)];
         }))
-      : '<p class="note">No gate status changed from the previous saved report.</p>';
+      : '<p class="note">No gate status or evidence changed from the previous saved report.</p>';
     var valueTable = ch.values.length
       ? table(['Value', 'Previous', 'Current'], ch.values.map(function (x) {
           return ['<span class="mono">' + esc(x.key) + '</span>', esc(reportValueText(x.previous)), esc(reportValueText(x.current))];
@@ -826,18 +777,37 @@
     var store = loadReports();
     var history = store.history || [];
     var previous = history[0] || null;
-    var report = buildReport(previous);
-    var next = [report].concat(history).slice(0, REPORT_LIMIT);
-    var saved = saveReports(next);
+    var sameReading = !!(previous && previous.pinnedBlock === S.block && previous.readAt === S.at);
+    var compareTo = sameReading ? (history[1] || null) : previous;
+    var report = buildReport(compareTo);
+    var valid = CORE.validateReport(report);
+    if (!valid.ok) {
+      el('report-status').textContent = 'Report validation failed: ' + valid.errors.join('; ') + '. Nothing was saved.';
+      return;
+    }
+    var stored = CORE.storeReportEntry(history, report, REPORT_LIMIT);
+    var saved = saveReports(stored.history);
     S.report = report;
     if (!saved.ok) {
       el('report-status').textContent = 'Could not save locally: ' + saved.error + '. The report is still available to download; nothing was sent.';
     } else {
       el('report-status').textContent = 'Saved locally at ' + utc(report.generatedAt) + ' for pinned block ' + report.pinnedBlock +
-        '. Previous saved report: ' + (previous ? utc(previous.generatedAt) + ' (block ' + previous.pinnedBlock + ')' : 'none') +
+        (stored.replacedSame ? ' (replaced the same-block entry)' : '') +
+        '. Previous saved report: ' + (compareTo ? utc(compareTo.generatedAt) + ' (block ' + compareTo.pinnedBlock + ')' : 'none') +
         '. Nothing was sent and no wallet was involved.';
     }
     renderReport();
+  }
+  function downloadBlob(report) {
+    var blob = new Blob([JSON.stringify(report, null, 2) + '\n'], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'ewb-readiness-report-' + String(report.pinnedBlock) + '-' + String(report.generatedAt || '').slice(0, 10) + '.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
   function downloadReport() {
     var store = loadReports();
@@ -850,17 +820,30 @@
       el('report-status').textContent = 'Read Mainnet first; there is no report to download.';
       return;
     }
-    var blob = new Blob([JSON.stringify(report, null, 2) + '\n'], { type: 'application/json' });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement('a');
-    a.href = url;
-    a.download = 'ewb-readiness-report-' + String(report.pinnedBlock) + '-' + String(report.generatedAt || '').slice(0, 10) + '.json';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    var valid = CORE.validateReport(report);
+    if (!valid.ok) {
+      el('report-status').textContent = 'Report validation failed: ' + valid.errors.join('; ') + '. Nothing was downloaded.';
+      return;
+    }
+    downloadBlob(report);
     el('report-status').textContent = 'Downloaded the report JSON for pinned block ' + report.pinnedBlock +
       ' (' + report.readsAnswered + ' read(s) answered, ' + report.readsUnavailable + ' unavailable). Nothing was sent; no wallet was involved.';
+  }
+  function downloadHistoryReport(index) {
+    var store = loadReports();
+    var report = (store.history || [])[index];
+    if (!report) {
+      el('report-status').textContent = 'That saved historical report is no longer in local storage. Nothing was downloaded.';
+      return;
+    }
+    var valid = CORE.validateReport(report);
+    if (!valid.ok) {
+      el('report-status').textContent = 'Historical report validation failed: ' + valid.errors.join('; ') + '. Nothing was downloaded.';
+      return;
+    }
+    downloadBlob(report);
+    el('report-status').textContent = 'Downloaded a historical saved report from ' + utc(report.generatedAt) +
+      ' for pinned block ' + report.pinnedBlock + '. It is historical, not the current reading. Nothing was sent.';
   }
 
   function clearReadUI() {
@@ -929,8 +912,10 @@
       el('pin-pill').textContent = 'Block: Unavailable';
       el('pin-pill').className = 'pill bad';
       el('status').textContent = 'Block could not be pinned: ' + (bn.error || 'Unavailable') + '. Nothing was read, nothing is shown as zero.';
-      rec('Chain', 'eth_chainId', 'RPC', 'eth_chainId', '', ch.ok, ch.ok ? 'chain ' + chainId : ch.error, ch);
-      rec('Chain', 'eth_blockNumber', 'RPC', 'eth_blockNumber', '', false, bn.error || 'Unavailable', bn);
+      rec('Chain', 'eth_chainId', 'RPC', 'eth_chainId', '', ch.ok, ch.ok ? 'chain ' + chainId : ch.error,
+        Object.assign({}, ch, { value: ch.ok ? chainId : null, block: null, blockScope: 'latest' }));
+      rec('Chain', 'eth_blockNumber', 'RPC', 'eth_blockNumber', '', false, bn.error || 'Unavailable',
+        Object.assign({}, bn, { value: null, block: null, blockScope: 'latest' }));
       button.disabled = false;
       el('sim-run').disabled = true;
       renderReport();
@@ -947,14 +932,17 @@
     }
     S.blockTime = blockTime;
     rec('Chain', 'eth_getBlockByNumber (block timestamp)', 'RPC', 'eth_getBlockByNumber', String(S.block), !!S.blockTime,
-      S.blockTime ? S.blockTime : (blk.ok ? 'no valid timestamp in the header' : blk.error), blk);
+      S.blockTime ? S.blockTime : (blk.ok ? 'no valid timestamp in the header' : blk.error),
+      Object.assign({}, blk, { value: blockTime, blockScope: 'pinned' }));
     el('time-pill').textContent = 'Block time: ' + (S.blockTime ? utc(S.blockTime) : 'Unavailable');
     el('time-pill').className = 'pill ' + (S.blockTime ? 'ok' : 'unv');
     el('rpc-note').textContent = 'RPC: ' + RPC_CHOICES.join(' → ') + ' — external public endpoint(s), read-only, no key and no wallet; override with ?rpc=https://…' +
       ' · local read time: ' + utc(S.at);
     S.results.chainId = ch.ok ? chainId : null;
-    rec('Chain', 'eth_chainId', 'RPC', 'eth_chainId', '', ch.ok, ch.ok ? 'chain ' + S.results.chainId : ch.error, ch);
-    rec('Chain', 'eth_blockNumber', 'RPC', 'eth_blockNumber', '', true, 'block ' + S.block, bn);
+    rec('Chain', 'eth_chainId', 'RPC', 'eth_chainId', '', ch.ok, ch.ok ? 'chain ' + S.results.chainId : ch.error,
+      Object.assign({}, ch, { value: ch.ok ? chainId : null, block: null, blockScope: 'latest' }));
+    rec('Chain', 'eth_blockNumber', 'RPC', 'eth_blockNumber', '', true, 'block ' + S.block,
+      Object.assign({}, bn, { value: blockNum, blockScope: 'latest' }));
     el('chain-pill').textContent = 'Chain: ' + (ch.ok ? S.results.chainId : 'Unavailable');
     el('chain-pill').className = 'pill ' + (ch.ok && S.results.chainId === 1 ? 'ok' : 'bad');
     el('pin-pill').textContent = 'Block: ' + S.block;
@@ -1042,11 +1030,7 @@
   // after the draw. A simulation that fails or is refused is Unavailable and
   // leaves the gate open, never a pass.
   function usdcBase(text) {
-    var s = String(text || '').trim();
-    if (!/^\d+(\.\d{0,6})?$/.test(s)) return null;
-    var p = s.split('.');
-    var v = BigInt(p[0] + (p[1] || '').padEnd(6, '0'));
-    return v > 0n ? v : null;
+    return CORE.usdcBase(text);
   }
 
   async function simulateGate7() {
@@ -1095,7 +1079,8 @@
     }
     rec('Gate 7', 'eth_estimateGas · borrow(USDC, ' + amount.toString() + ' base units, 2, 0, ' + obName + ')',
       A.pool, 'eth_estimateGas', 'from ' + callerName + ', onBehalfOf ' + obName + '; estimate at node head (latest); projected HF at pinned block ' + S.block,
-      est.ok, est.ok ? 'gas ' + est.result : est.error, est);
+      est.ok, est.ok ? 'gas ' + est.result : est.error,
+      Object.assign({}, est, { value: gas, block: null, blockScope: 'latest' }));
 
     var acct = S.results.accounts[obName];
     var usdcPrice = S.results.valuation && S.results.valuation.usdcPrice;
@@ -1222,51 +1207,16 @@
       need: 'available borrow in Aave base currency ≥ 5,000 USDC converted at the pinned block',
       got: t5, state: s5 });
 
-    // 6 — health factor and reserve constraints. Unavailable evidence stays OPEN; only an answered
-    // read below the 1.5e18 floor, or an inactive/frozen WETH or USDC reserve, fails the gate.
+    // 6 — health factor and reserve constraints, decided by the shared readiness core.
     var wcfg = R.wiring && R.wiring.wethCfg;
     var ucfg = R.wiring && R.wiring.usdcCfg;
-    var s6 = 'open', hfFail = false, hfUnavailable = false, parts6 = [];
-    if (a3 && a3.acct && a3.acct.ok) {
-      var hfNow = a3.acct.value.health;
-      var maxHf = 1n << 200n;
-      var hfNowText = hfNow > maxHf ? '∞ (no debt)' : units(hfNow, 18);
-      parts6.push('current health factor ' + hfNowText);
-      if (hfNow <= maxHf && hfNow < 1500000000000000000n) hfFail = true;
-    } else {
-      hfUnavailable = true;
-      parts6.push('current health factor ' + unv(a3 && a3.acct ? a3.acct.error : 'not read'));
-    }
-    if (S.sim && S.sim.hf && S.sim.hf.ok) {
-      var hfProj = S.sim.hf.value;
-      parts6.push('projected health factor ' + units(hfProj, 18) + ' after ' + esc(S.sim.amount) + ' USDC draw');
-      if (hfProj < 1500000000000000000n) hfFail = true;
-    } else if (S.sim && S.sim.hf) {
-      hfUnavailable = true;
-      parts6.push('projected health factor ' + unv(S.sim.hf.error));
-    } else {
-      hfUnavailable = true;
-      parts6.push('projected health factor not simulated');
-    }
-    function reserve6(cfg, symbol) {
-      if (!cfg || !cfg.ok) {
-        hfUnavailable = true;
-        return symbol + ' reserve ' + unv(cfg ? cfg.error : 'not read');
-      }
-      var bad = !cfg.value.active || cfg.value.frozen;
-      if (bad) hfFail = true;
-      return symbol + ' reserve LTV ' + cfg.value.ltv + ' bps, threshold ' + cfg.value.threshold +
-        ' bps, active ' + cfg.value.active + ', frozen ' + cfg.value.frozen +
-        (bad ? ' — failed condition' : '');
-    }
-    parts6.push(reserve6(wcfg, 'WETH'));
-    parts6.push(reserve6(ucfg, 'USDC'));
-    if (hfFail) s6 = 'fail';
-    else if (hfUnavailable) s6 = 'open';
-    else s6 = 'pass';
+    var g6 = CORE.evaluateGate6({ account: a3 && a3.acct, sim: S.sim, wethCfg: wcfg, usdcCfg: ucfg });
+    var parts6 = g6.parts.map(function (p) {
+      return p.unavailable ? '<span class="unv">' + esc(p.text) + '</span>' : (p.failed ? '<span class="bad">' + esc(p.text) + '</span>' : esc(p.text));
+    });
     g.push({ n: 6, name: 'Health factor and reserve constraints',
       need: 'health factor ≥ 1.5e18 (current and projected after the draw) and WETH/USDC reserves active and not frozen; unavailable evidence stays OPEN',
-      got: parts6.join(' · '), state: s6 });
+      got: parts6.join(' · '), state: g6.state });
 
     var s7 = 'open', t7 = 'Not simulated yet: read Mainnet, enter a USDC amount and press Simulate gate 7';
     if (S.sim) {
@@ -1505,6 +1455,17 @@
   });
   el('op-save').addEventListener('click', saveOperatorConfirmation);
   el('op-clear').addEventListener('click', clearOperatorConfirmation);
+  var historyHost = el('report-history');
+  if (historyHost) historyHost.addEventListener('click', function (e) {
+    var target = e.target;
+    while (target && target !== historyHost) {
+      if (target.getAttribute && target.getAttribute('data-history-index') !== null) {
+        downloadHistoryReport(Number(target.getAttribute('data-history-index')));
+        return;
+      }
+      target = target.parentNode;
+    }
+  });
   el('report-save').addEventListener('click', saveWeeklyReport);
   el('report-download').addEventListener('click', downloadReport);
   el('sim-run').addEventListener('click', function () {

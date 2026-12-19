@@ -270,7 +270,7 @@ test("13. incomplete transaction fields block signing and are never invented", a
   const full = mod.buildType2Tx(PREP);
   for (const key of ["nonce", "gas", "maxFeePerGas", "maxPriorityFeePerGas"]) {
     const p = Object.assign({}, PREP);
-    delete p[key];
+    delete p[key === "gas" ? "gasLimit" : key];
     assert.throws(() => mod.buildType2Tx(p));
     const tx = Object.assign({}, full);
     delete tx[key];

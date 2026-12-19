@@ -1,0 +1,18 @@
+name: Readiness and signing tests
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Signing-only tests
+        run: node --test signing-only.test.cjs
+      - name: Readiness core and report tests
+        run: node --test system-readiness/readiness.test.cjs
