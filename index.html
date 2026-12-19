@@ -1,0 +1,966 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EWB Position Desk · read-only</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0b0d10;
+    --panel: #12161b;
+    --panel-2: #171c22;
+    --line: #232b34;
+    --text: #e6edf3;
+    --muted: #93a1af;
+    --ok: #7ee0a1;
+    --unv: #f0b969;
+    --bad: #ef7b7b;
+    --accent: #7cb7ff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  header, main { max-width: 1180px; margin: 0 auto; padding: 18px 16px; }
+  header { border-bottom: 1px solid var(--line); }
+  h1 { font-size: 20px; margin: 0 0 4px; letter-spacing: .2px; }
+  h2 { font-size: 16px; margin: 0 0 6px; }
+  .muted { color: var(--muted); }
+  .mono, code, td.addr { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 14px 0 6px; }
+  button {
+    background: var(--accent); color: #08121e; border: 0; border-radius: 8px;
+    padding: 9px 14px; font-weight: 650; font-size: 14px; cursor: pointer;
+  }
+  button:disabled { opacity: .55; cursor: default; }
+  .pill {
+    display: inline-block; padding: 2px 8px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--panel-2); font-size: 12px;
+  }
+  .pill.ok { color: var(--ok); }
+  .pill.unv { color: var(--unv); }
+  .pill.bad { color: var(--bad); }
+  section.card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 14px; margin: 16px 0;
+  }
+  section.card.stated {
+    background: #15120c; border: 1px dashed var(--unv);
+  }
+  section.card.stated h2 { color: var(--unv); }
+  .stated-tag {
+    display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px;
+    border: 1px solid var(--unv); color: var(--unv); font-size: 11px;
+    font-weight: 600; letter-spacing: .05em; text-transform: uppercase; vertical-align: 2px;
+  }
+  .stated-head { color: var(--unv); font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  tbody tr:hover { background: var(--panel-2); }
+  .scroll { max-height: 520px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; margin-top: 8px; }
+  .unv { color: var(--unv); }
+  .ok { color: var(--ok); }
+  .bad { color: var(--bad); }
+  .note { font-size: 12.5px; color: var(--muted); margin: 6px 0 0; }
+  .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin-top: 10px; }
+  .kv div { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .kv b { display: block; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .kv span { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; word-break: break-all; }
+  #status { margin-top: 4px; font-size: 13px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>EWB Position Desk</h1>
+  <p class="muted" style="margin:0">
+    Read-only. Four sections read at one pinned Ethereum Mainnet block: minting-rights token IDs,
+    lock IDs, fractional tokens, and the verification of every result. A fifth block lists stated
+    figures clearly marked as stated and not read. No wallet connection, no approval, no signature,
+    no transaction.
+  </p>
+  <div class="bar">
+    <button id="run" type="button">Read Mainnet</button>
+    <span class="pill" id="pin-pill">Block: not pinned</span>
+    <span class="pill" id="time-pill">Read at: —</span>
+    <span class="pill" id="sel-pill">Selector self-test: not run</span>
+  </div>
+  <div id="status" class="muted">Press Read Mainnet to read the four sections at one pinned block.</div>
+</header>
+
+<main>
+  <section class="card" id="sec-tokens">
+    <h2>1. Minting-rights token IDs</h2>
+    <p class="note">
+      Every token ID discovered from the collection's <code>Mint(uint256)</code> logs, with the NFT contract
+      and the current <code>ownerOf</code> at the pinned block. For each token ID both vaults are read
+      separately: <code>tokenIdToLockId</code> and <code>isMintingRightLocked</code>. Links appear only
+      where the contract confirms them; where there is no record the row says <b>No lock recorded</b>,
+      never blank. No exclusions: 636 and 640 are shown like any other ID. A failed or missing read reads
+      <span class="unv">Unavailable</span>, never zero.
+    </p>
+    <div class="kv" id="tok-kv"></div>
+    <div class="scroll" id="tok-wrap"><p class="note" id="tok-empty">Not read yet.</p></div>
+  </section>
+
+  <section class="card" id="sec-locks">
+    <h2>2. Lock IDs</h2>
+    <p class="note">
+      Every lock record the vault answers (<code>lockCount</code>, then <code>getLock</code> and
+      <code>getLockFaceValueETH</code> for each ID), on both the verified vault and the clone. A token ID is
+      linked to a lock only where the contract confirms it (<code>tokenIdToLockId</code> and
+      <code>isMintingRightLocked</code>), never inferred.
+    </p>
+    <div id="lock-wrap"><p class="note" id="lock-empty">Not read yet.</p></div>
+  </section>
+
+  <section class="card" id="sec-fractional">
+    <h2>3. Fractional tokens</h2>
+    <p class="note">
+      L1T (two contracts), L2T and L3T: name, symbol, decimals and <code>totalSupply</code> from the contract,
+      every holder balance from the contract's <code>Transfer</code> logs including mints from the zero address.
+      A contract or a log walk that does not answer reads <span class="unv">Unavailable</span>.
+    </p>
+    <div id="frac-wrap"><p class="note" id="frac-empty">Not read yet.</p></div>
+  </section>
+
+  <section class="card" id="sec-verify">
+    <h2>4. Verification</h2>
+    <p class="note">
+      Every result above carries the block number, the read timestamp and the source contract. This table
+      groups the reads by source and call and counts what answered and what did not. A read that failed is
+      counted as failed, never as zero.
+    </p>
+    <div class="kv" id="ver-kv"></div>
+    <div class="scroll" id="ver-wrap"><p class="note" id="ver-empty">Not read yet.</p></div>
+  </section>
+
+  <section class="card stated" id="sec-stated">
+    <h2>Stated, not read <span class="stated-tag">statements only</span></h2>
+    <p class="note">
+      These four lines are stated figures, recorded in the repository's documents and the appraisal
+      email supplied for the first line. They are
+      <span class="stated-head">not chain reads</span>: they are never added into any value, balance or
+      total above, and no read on this page confirms them. Each line names who stated it, its date in
+      the record, and what would verify it. The emailed appraisal is an opinion on a photograph, not a
+      signed valuation report. No deed, title, grant, assignment, pledge or signed valuation report is
+      in the repository.
+    </p>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Stated claim</th>
+            <th>Stated by</th>
+            <th>Date in the record</th>
+            <th>What would verify it</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="stated-head">$25m of artworks, backed and not owned</span></td>
+            <td>The owner (<code>docs/EWB-RWA-Layer.md</code> §3); Dr. Lori Verderame’s email
+              appraisal of 28 Feb 2026 (attributed Banksy, Gorilla, 1/2 ton, 3.2 × 5.6 ft, original
+              work on brick, c. 2001, Bristol; photo-only review; retail values, not a guarantee of
+              sale)</td>
+            <td>28 Feb 2026 (appraisal email, Sat 28 Feb at 19:37); the owner’s own statement has
+              <span class="unv">no date recorded</span> in the repository</td>
+            <td>A signed valuation report with its method and date; title or deeds for the works; the
+              security interest or pledge over them and who holds it; custody and insurance. The email
+              is an opinion on a photograph and a fair market value range of $10m–$25m, stated as based
+              on actual sales of comparable works, not a single $25m figure and not a guarantee of
+              sale. No chain read supports it.</td>
+          </tr>
+          <tr>
+            <td><span class="stated-head">Hard Scan owns the rights to the tokens</span></td>
+            <td>The owner (<code>docs/EWB-RWA-Layer.md</code> §3a)</td>
+            <td><span class="unv">Not recorded</span> — the repository gives no date for this statement</td>
+            <td>An assignment or grant from Hard Scan to the issuer, naming what is assigned and on what
+              terms. The record reads only Wallet 1's token balances (ERC-20 holders), not ownership or
+              title; no agreement is in the repository.</td>
+          </tr>
+          <tr>
+            <td><span class="stated-head">174.3 ETH rights valuation</span><br>
+              <span class="note">10,000 units · 0.01743 ETH per unit · 17.43 ETH royalty at 10% ·
+              26,373.33 USDC at $1,513.10</span></td>
+            <td><code>docs/EWB-Rights-Valuation-Statement.md</code> §1 — a draft the parties must adopt</td>
+            <td><span class="unv">Not recorded</span> — draft, not adopted; no date is recorded in the
+              repository</td>
+            <td>Adoption of the statement with a method, date and author; the document hashes
+              (<code>valuationHash</code>, <code>methodologyHash</code>, <code>priceSourceHash</code>,
+              <code>documentHash</code>); and the parties stating the relation to the 581 × 0.3 ETH
+              assumption. No valuation report is in the repository.</td>
+          </tr>
+          <tr>
+            <td><span class="stated-head">9,319 of 10,000 in the V2 mapping</span><br>
+              <span class="note">93 Epic · 466 Super Rare · 1,398 Rare · 7,362 Standard</span></td>
+            <td>“EWB V2 Production Token Mapping” v1.0, by
+              <code>random_shuffle_with_fixed_assignments</code></td>
+            <td>Supplied <span class="mono">2026-10-12T17:04:27.429Z</span></td>
+            <td>The <code>setTokenTiers</code> transaction. The counts sum to 9,319, which
+              <code>tokenPoolCount()</code> matches, but no chain read returns the split or confirms the
+              assignments; the verified book records token 1 at tier 8 and <code>tiersLocked</code> true.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">
+      Dates: the V2 mapping carries 2026-10-12T17:04:27.429Z and Dr. Lori Verderame’s appraisal email
+      is dated 28 Feb 2026. The owner’s own $25m statement, the Hard Scan statement and the 174.3 ETH
+      valuation have no date recorded in this repository, so their rows read
+      <span class="unv">Not recorded</span> rather than an invented date.
+    </p>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  // ── identities (Ethereum Mainnet, chain 1) ────────────────────────
+  var CHAIN = { id: 1, name: 'Ethereum Mainnet' };
+  var RPC = 'https://rpc.nodeflare.app/eth/public';
+  var BS = 'https://eth.blockscout.com';
+
+  var NFT = '0x0c06d6a17eb208a9bc7bd698eb6f22379209e3a4';
+  var NFT_DEPLOY_BLOCK = 14110092;
+
+  // The verified lock authority and the clone that records two locks and has no verified source.
+  var VAULTS = [
+    {
+      name: 'EWBWhaleVault',
+      address: '0x7048fdfa11f70b7f4cd08ba5e8f7f299dcb07529',
+      source: 'verified source (Sourcify matchId 51382923)'
+    },
+    {
+      name: 'EWBWhaleVaultV2 clone',
+      address: '0x7b9fe9a6965f6b4878821ee2bbee84c641639a08',
+      source: 'no verified source'
+    }
+  ];
+
+  var FRACTIONAL = [
+    { label: 'L1T', address: '0x5871f0c7890473004227906827f3d40e5bb8732c' },
+    { label: 'L1T (second contract, same name)', address: '0xbe56b4f4a9b25ab07bd4f7eb9bbe77ec7f357e38' },
+    { label: 'L2T', address: '0x2d680db489086a45b2958cae5ba19e4cf1d93042' },
+    { label: 'L3T', address: '0x779fbf05fe5cdef3f8e8edca320d218b17e08c3d' }
+  ];
+
+  var TOPIC_MINT = '0x07883703ed0e86588a40d76551c92f8a4b329e3bf19765e0e6749473c1a84665';
+  var TOPIC_TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+  var ZERO_ADDR = '0x' + '0'.repeat(40);
+
+  // ── keccak-256, so every selector and topic is derived here, not pasted ──
+  var MASK64 = (1n << 64n) - 1n;
+  var RC = [
+    0x0000000000000001n, 0x0000000000008082n, 0x800000000000808an, 0x8000000080008000n,
+    0x000000000000808bn, 0x0000000080000001n, 0x8000000080008081n, 0x8000000000008009n,
+    0x000000000000008an, 0x0000000000000088n, 0x0000000080008009n, 0x000000008000000an,
+    0x000000008000808bn, 0x800000000000008bn, 0x8000000000008089n, 0x8000000000008003n,
+    0x8000000000008002n, 0x8000000000000080n, 0x000000000000800an, 0x800000008000000an,
+    0x8000000080008081n, 0x8000000000008080n, 0x0000000080000001n, 0x8000000080008008n
+  ];
+  // rho offsets, index x + 5y
+  var RHO = [
+    0, 1, 62, 28, 27,
+    36, 44, 6, 55, 20,
+    3, 10, 43, 25, 39,
+    41, 45, 15, 21, 8,
+    18, 2, 61, 56, 14
+  ];
+
+  function rotl(v, n) {
+    if (n === 0) return v & MASK64;
+    var s = BigInt(n);
+    return ((v << s) | (v >> (64n - s))) & MASK64;
+  }
+
+  function keccakF(A) {
+    var x, y, r, C, D, B, t;
+    for (r = 0; r < 24; r++) {
+      C = [0n, 0n, 0n, 0n, 0n];
+      for (x = 0; x < 5; x++) {
+        C[x] = A[x] ^ A[x + 5] ^ A[x + 10] ^ A[x + 15] ^ A[x + 20];
+      }
+      D = [0n, 0n, 0n, 0n, 0n];
+      for (x = 0; x < 5; x++) {
+        D[x] = C[(x + 4) % 5] ^ rotl(C[(x + 1) % 5], 1);
+      }
+      for (x = 0; x < 5; x++) {
+        for (y = 0; y < 5; y++) A[x + 5 * y] = (A[x + 5 * y] ^ D[x]) & MASK64;
+      }
+      B = new Array(25);
+      for (x = 0; x < 5; x++) {
+        for (y = 0; y < 5; y++) {
+          B[y + 5 * ((2 * x + 3 * y) % 5)] = rotl(A[x + 5 * y], RHO[x + 5 * y]);
+        }
+      }
+      for (x = 0; x < 5; x++) {
+        for (y = 0; y < 5; y++) {
+          t = B[((x + 1) % 5) + 5 * y];
+          A[x + 5 * y] = (B[x + 5 * y] ^ ((~t & MASK64) & B[((x + 2) % 5) + 5 * y])) & MASK64;
+        }
+      }
+      A[0] = (A[0] ^ RC[r]) & MASK64;
+    }
+  }
+
+  function utf8Bytes(str) {
+    var out = [];
+    for (var i = 0; i < str.length; i++) {
+      var c = str.charCodeAt(i);
+      if (c < 0x80) out.push(c);
+      else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+      else if (c < 0xd800 || c >= 0xe000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+      else {
+        var c2 = str.charCodeAt(++i);
+        var cp = 0x10000 + (((c & 0x3ff) << 10) | (c2 & 0x3ff));
+        out.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 63), 0x80 | ((cp >> 6) & 63), 0x80 | (cp & 63));
+      }
+    }
+    return out;
+  }
+
+  function keccakBytes(bytes) {
+    var rate = 136;
+    var len = bytes.length;
+    var padLen = rate - (len % rate);
+    var total = len + padLen;
+    var buf = new Uint8Array(total);
+    buf.set(bytes, 0);
+    buf[len] = 0x01;
+    buf[total - 1] |= 0x80;
+    var A = new Array(25);
+    for (var i = 0; i < 25; i++) A[i] = 0n;
+    for (var off = 0; off < total; off += rate) {
+      for (var b = 0; b < rate; b++) {
+        A[b >> 3] = (A[b >> 3] ^ (BigInt(buf[off + b]) << BigInt(8 * (b & 7)))) & MASK64;
+      }
+      keccakF(A);
+    }
+    var out = '';
+    for (var k = 0; k < 32; k++) {
+      var v = Number((A[k >> 3] >> BigInt(8 * (k & 7))) & 0xffn);
+      out += (v < 16 ? '0' : '') + v.toString(16);
+    }
+    return out; // 64 hex chars, no 0x
+  }
+
+  function keccakHex(str) { return keccakBytes(utf8Bytes(str)); }
+  function selector(sig) { return '0x' + keccakHex(sig).slice(0, 8); }
+
+  // The tables are self-tested against values already read and recorded in this repository.
+  function selfTest() {
+    var checks = [
+      ['keccak256("")', keccakHex(''), 'c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470'],
+      ['keccak256("Transfer(address,address,uint256)")', keccakHex('Transfer(address,address,uint256)'), TOPIC_TRANSFER.slice(2)],
+      ['selector ownerOf(uint256)', selector('ownerOf(uint256)'), '0x6352211e'],
+      ['selector totalSupply()', selector('totalSupply()'), '0x18160ddd'],
+      ['selector lockCount()', selector('lockCount()'), '0x9b10b6f5'],
+      ['selector getLock(uint256)', selector('getLock(uint256)'), '0xd68f4dd1'],
+      ['selector tokenTiers(uint256)', selector('tokenTiers(uint256)'), '0x818f2e42']
+    ];
+    var failed = checks.filter(function (c) { return c[1] !== c[2]; });
+    return { ok: failed.length === 0, failed: failed, count: checks.length };
+  }
+
+  // ── ABI encoding / decoding (static words only, plus arrays and strings) ──
+  function word(v, type) {
+    if (type === 'address') return String(v).toLowerCase().replace(/^0x/, '').padStart(64, '0');
+    return BigInt(v).toString(16).padStart(64, '0');
+  }
+  function encodeCall(sig, args) {
+    var out = selector(sig).slice(2);
+    (args || []).forEach(function (a) {
+      out += word(a.value, a.type || 'uint256');
+    });
+    return '0x' + out;
+  }
+  function strip(hex) { return String(hex || '').replace(/^0x/, ''); }
+  function words(hex) {
+    var h = strip(hex);
+    var out = [];
+    for (var i = 0; i + 64 <= h.length; i += 64) out.push(h.slice(i, i + 64));
+    return out;
+  }
+  function decUint(hex) {
+    var w = words(hex);
+    if (!w.length) throw new Error('empty return data');
+    return BigInt('0x' + w[0]);
+  }
+  function decBool(hex) { return decUint(hex) !== 0n; }
+  function decAddress(hex) {
+    var w = words(hex);
+    if (!w.length) throw new Error('empty return data');
+    return '0x' + w[0].slice(24);
+  }
+  function hexToText(hex) {
+    var h = strip(hex);
+    var bytes = [];
+    for (var i = 0; i + 2 <= h.length; i += 2) bytes.push(parseInt(h.slice(i, i + 2), 16));
+    var out = '', i2 = 0;
+    while (i2 < bytes.length) {
+      var b = bytes[i2++];
+      if (b < 0x80) out += String.fromCharCode(b);
+      else if (b >= 0xc0 && b < 0xe0) { out += String.fromCharCode(((b & 31) << 6) | (bytes[i2++] & 63)); }
+      else if (b >= 0xe0) {
+        var b2 = bytes[i2++], b3 = bytes[i2++];
+        out += String.fromCharCode(((b & 15) << 12) | ((b2 & 63) << 6) | (b3 & 63));
+      }
+    }
+    return out;
+  }
+  function decString(hex) {
+    var w = words(hex);
+    if (w.length < 2) throw new Error('empty string return');
+    var off = Number(BigInt('0x' + w[0])) / 32;
+    var len = Number(BigInt('0x' + (w[off] || '0')));
+    var body = w.slice(off + 1).join('').slice(0, len * 2);
+    return hexToText(body);
+  }
+  // getLock(uint256) returns (uint256[] tokenIds, uint256 faceValueETH, uint256 faceValueUSD,
+  //                            uint256 lockedAt, uint256 expiresAt, bool active, string purpose)
+  function decLock(hex) {
+    var w = words(hex);
+    if (w.length < 7) throw new Error('short getLock return (' + w.length + ' words)');
+    var arrOff = Number(BigInt('0x' + w[0])) / 32;
+    var arrLen = Number(BigInt('0x' + (w[arrOff] || '0')));
+    var ids = [];
+    for (var i = 0; i < arrLen; i++) ids.push(BigInt('0x' + (w[arrOff + 1 + i] || '0')));
+    var purpose = '';
+    var strOff = Number(BigInt('0x' + w[6])) / 32;
+    if (strOff > 0 && w[strOff]) {
+      var sLen = Number(BigInt('0x' + w[strOff]));
+      purpose = hexToText(w.slice(strOff + 1).join('').slice(0, sLen * 2));
+    }
+    return {
+      tokenIds: ids,
+      faceValueETH: BigInt('0x' + w[1]),
+      faceValueUSD: BigInt('0x' + w[2]),
+      lockedAt: BigInt('0x' + w[3]),
+      expiresAt: BigInt('0x' + w[4]),
+      active: BigInt('0x' + w[5]) !== 0n,
+      purpose: purpose
+    };
+  }
+
+  // ── state ─────────────────────────────────────────────────────────
+  var S = {
+    block: null,
+    readAt: null,
+    running: false,
+    reads: [] // { section, label, contract, call, args, block, at, ok, detail }
+  };
+
+  function el(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function short(a) {
+    if (!a) return '';
+    return a.length > 14 ? a.slice(0, 8) + '…' + a.slice(-4) : a;
+  }
+  function attr(a) { return '<span class="addr" title="' + esc(a) + '">' + esc(short(a)) + '</span>'; }
+  function fmtEth(wei) {
+    if (wei === null || wei === undefined) return 'Unavailable';
+    var s = wei.toString();
+    var neg = s.charAt(0) === '-';
+    if (neg) s = s.slice(1);
+    s = s.padStart(19, '0');
+    var whole = s.slice(0, s.length - 18);
+    var frac = s.slice(s.length -18).replace(/0+$/, '');
+    return (neg ? '-' : '') + whole + (frac ? '.' + frac : '') + ' ETH';
+  }
+  function fmtRaw(wei) { return wei === null || wei === undefined ? 'Unavailable' : wei.toString(); }
+  function unv(text) { return '<span class="unv">Unavailable' + (text ? ' · ' + esc(text) : '') + '</span>'; }
+  function utc(iso) { return iso ? iso.replace('T', ' ').replace(/\.\d+Z$/, ' UTC') : '—'; }
+
+  // ── JSON-RPC, all reads at the one pinned block ────────────────────
+  var rpcId = 0;
+  async function rpc(method, params) {
+    var res;
+    try {
+      res = await fetch(RPC, {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method: method, params: params })
+      });
+    } catch (e) {
+      return { ok: false, error: 'RPC unreachable (' + (e && e.message ? e.message : 'fetch failed') + ')' };
+    }
+    if (!res.ok) return { ok: false, error: 'RPC HTTP ' + res.status };
+    var data;
+    try { data = await res.json(); } catch (e) { return { ok: false, error: 'RPC did not answer JSON' }; }
+    if (data.error) return { ok: false, error: data.error.message || 'RPC error' };
+    if (data.result === undefined || data.result === null) return { ok: false, error: 'RPC answered no result' };
+    return { ok: true, result: data.result };
+  }
+
+  function blockTag() { return '0x' + BigInt(S.block).toString(16); }
+
+  function record(section, label, contract, call, args, ok, detail) {
+    S.reads.push({
+      section: section, label: label, contract: contract, call: call, args: args || '',
+      block: S.block, at: S.readAt, ok: ok, detail: detail || ''
+    });
+  }
+
+  // One eth_call at the pinned block, recorded.
+  async function call(section, label, contract, sig, args, decode, argsText) {
+    var tag = argsText || (args || []).map(function (a) { return String(a.value); }).join(', ');
+    if (!S.block) {
+      record(section, label, contract, sig, tag, false, 'no pinned block');
+      return { ok: false, error: 'no pinned block' };
+    }
+    var r = await rpc('eth_call', [{ to: contract, data: encodeCall(sig, args) }, blockTag()]);
+    if (!r.ok) {
+      record(section, label, contract, sig, tag, false, r.error);
+      return { ok: false, error: r.error };
+    }
+    try {
+      var v = decode(r.result);
+      record(section, label, contract, sig, tag, true, '');
+      return { ok: true, value: v };
+    } catch (e) {
+      var msg = e && e.message ? e.message : 'decode failed';
+      // A revert on eth_call arrives as a JSON-RPC error in most clients; an empty answer is a failed read too.
+      record(section, label, contract, sig, tag, false, msg);
+      return { ok: false, error: msg };
+    }
+  }
+
+  // Blockscout v2 logs, paged by cursor, filtered client-side (topic0 is not sent: the endpoint refuses it).
+  async function allLogs(section, label, address, topic, fromBlock, maxPages) {
+    var items = [];
+    var seen = {};
+    var params = null;
+    var pages = 0;
+    var complete = false;
+    var rejected = 0;
+    while (pages < maxPages) {
+      var base = BS + '/api/v2/addresses/' + address + '/logs';
+      var url = base;
+      if (params) {
+        var q = new URLSearchParams();
+        Object.keys(params).forEach(function (k) { q.set(k, String(params[k])); });
+        url = base + '?' + q.toString();
+      }
+      var res;
+      try {
+        res = await fetch(url, { cache: 'no-store', headers: { accept: 'application/json' } });
+      } catch (e) {
+        return { ok: false, error: 'Blockscout unreachable (' + (e && e.message ? e.message : 'fetch failed') + ')', items: items, pages: pages, complete: false };
+      }
+      if (!res.ok) return { ok: false, error: 'Blockscout HTTP ' + res.status, items: items, pages: pages, complete: false };
+      var data;
+      try { data = await res.json(); } catch (e) {
+        return { ok: false, error: 'Blockscout did not answer JSON', items: items, pages: pages, complete: false };
+      }
+      if (!Array.isArray(data.items)) {
+        return { ok: false, error: 'Blockscout answered without an items array', items: items, pages: pages, complete: false };
+      }
+      pages++;
+      for (var i = 0; i < data.items.length; i++) {
+        var log = data.items[i];
+        var topics = Array.isArray(log.topics) ? log.topics : [];
+        var blockNo = Number(log.block_number);
+        if (!topics.length || topics[0].toLowerCase() !== topic) continue;
+        if (!(blockNo >= fromBlock) || (S.block !== null && blockNo > S.block)) { rejected++; continue; }
+        var key = (log.transaction_hash || '') + ':' + (log.index !== undefined && log.index !== null ? log.index : '');
+        if (key !== ':') {
+          if (seen[key]) { rejected++; continue; }
+          seen[key] = true;
+        }
+        items.push(log);
+      }
+      var next = data.next_page_params;
+      if (!next || Object.keys(next).length === 0) { complete = true; break; }
+      params = next;
+    }
+    var okAll = complete;
+    record(section, label, address, 'Blockscout logs (topic ' + topic.slice(0, 10) + '…)', 'from block ' + fromBlock,
+      okAll, complete ? (items.length + ' logs, ' + pages + ' page(s)') : 'incomplete walk: stopped at page ' + pages);
+    return { ok: true, items: items, pages: pages, complete: complete, rejected: rejected };
+  }
+
+  async function mapLimit(list, limit, fn) {
+    var out = new Array(list.length);
+    var i = 0;
+    async function worker() {
+      while (true) {
+        var idx = i++;
+        if (idx >= list.length) return;
+        out[idx] = await fn(list[idx], idx);
+      }
+    }
+    var workers = [];
+    for (var k = 0; k < limit; k++) workers.push(worker());
+    await Promise.all(workers);
+    return out;
+  }
+
+  // ── rendering helpers ─────────────────────────────────────────────
+  function kv(container, pairs) {
+    container.innerHTML = pairs.map(function (p) {
+      return '<div><b>' + esc(p[0]) + '</b><span>' + p[1] + '</span></div>';
+    }).join('');
+  }
+  function table(headers, rows) {
+    var h = '<table><thead><tr>' + headers.map(function (x) { return '<th>' + esc(x) + '</th>'; }).join('') + '</tr></thead><tbody>';
+    h += rows.map(function (r) {
+      return '<tr>' + r.map(function (c) { return '<td>' + c + '</td>'; }).join('') + '</tr>';
+    }).join('');
+    return h + '</tbody></table>';
+  }
+  function tokenLockCell(toLock, locked) {
+    var lines = [];
+    if (toLock.ok && toLock.value === 0n) lines.push('<span class="unv">No lock recorded</span>');
+    lines.push(toLock.ok
+      ? '<span class="muted">tokenIdToLockId ' + esc(toLock.value.toString()) + '</span>'
+      : unv(toLock.error));
+    lines.push(locked.ok
+      ? '<span class="muted">isMintingRightLocked ' + (locked.value ? 'true' : 'false') + '</span>'
+      : unv(locked.error));
+    if (!toLock.ok || !locked.ok || toLock.value === 0n) return lines.join('<br>');
+    var lockId = toLock.value;
+    var lockedText = locked.value ? 'true' : 'false';
+    return 'Lock <span class="mono">' + esc(lockId.toString()) + '</span> · ' +
+      'isMintingRightLocked ' + lockedText +
+      (locked.value === true
+        ? ' → <span class="ok">confirmed link</span>'
+        : ' → <span class="unv">not confirmed</span>');
+  }
+
+  // ── 1. minting-rights token IDs ───────────────────────────────────
+  async function readTokens() {
+    el('status').textContent = 'Reading Mint logs…';
+
+    var walk = await allLogs('Token IDs', 'Mint(uint256) logs', NFT, TOPIC_MINT, NFT_DEPLOY_BLOCK, 60);
+    var ids = [];
+    if (walk.ok) {
+      var seen = {};
+      walk.items.forEach(function (log) {
+        var t1 = (log.topics && log.topics[1]) || '';
+        if (!t1) return;
+        var id = BigInt('0x' + t1).toString();
+        if (!seen[id]) { seen[id] = true; ids.push(BigInt(id)); }
+      });
+      ids.sort(function (a, b) { return a < b ? -1 : a > b ? 1 : 0; });
+    }
+
+    var supply = await call('Token IDs', 'totalSupply()', NFT, 'totalSupply()', [], decUint);
+    var pool = await call('Token IDs', 'tokenPoolCount()', NFT, 'tokenPoolCount()', [], decUint);
+
+    var owners = [];
+    var links = [];
+    if (walk.ok) {
+      var done = 0;
+      owners = await mapLimit(ids, 6, async function (id) {
+        var r = await call('Token IDs', 'ownerOf(uint256)', NFT, 'ownerOf(uint256)',
+          [{ type: 'uint256', value: id }], decAddress, id.toString());
+        done++;
+        if (done % 25 === 0) el('status').textContent = 'Owner reads: ' + done + ' of ' + ids.length;
+        return r;
+      });
+      var linkDone = 0;
+      links = await mapLimit(ids, 6, async function (id) {
+        var cells = [];
+        for (var vi = 0; vi < VAULTS.length; vi++) {
+          var v = VAULTS[vi];
+          var toLock = await call('Token IDs', 'tokenIdToLockId(uint256) · ' + v.name, v.address, 'tokenIdToLockId(uint256)',
+            [{ type: 'uint256', value: id }], decUint, id.toString());
+          var locked = await call('Token IDs', 'isMintingRightLocked(uint256) · ' + v.name, v.address, 'isMintingRightLocked(uint256)',
+            [{ type: 'uint256', value: id }], decBool, id.toString());
+          cells.push(tokenLockCell(toLock, locked));
+        }
+        linkDone++;
+        if (linkDone % 25 === 0) el('status').textContent = 'Lock link reads: ' + linkDone + ' of ' + ids.length;
+        return cells;
+      });
+    }
+
+    // render
+    kv(el('tok-kv'), [
+      ['Token IDs discovered (Mint logs)', walk.ok ? esc(String(ids.length)) : unv(walk.error)],
+      ['Log walk', walk.ok ? (walk.complete ? 'Complete · ' + walk.pages + ' page(s)' : '<span class="unv">Incomplete</span> · ' + walk.pages + ' page(s)') : unv(walk.error)],
+      ['totalSupply()', supply.ok ? esc(supply.value.toString()) : unv(supply.error)],
+      ['tokenPoolCount()', pool.ok ? esc(pool.value.toString()) : unv(pool.error)],
+      ['Contract', attr(NFT)],
+      ['Token link vaults', VAULTS.map(function (v) {
+        return esc(v.name) + ' · ' + attr(v.address) + ' · ' + esc(v.source);
+      }).join('<br>')],
+      ['Exclusions', 'None: 636 and 640 are listed']
+    ]);
+
+    if (!walk.ok) {
+      el('tok-wrap').innerHTML = '<p class="note unv">Token IDs Unavailable: ' + esc(walk.error) + '</p>';
+      return;
+    }
+    var headers = ['Token ID', 'Contract', 'Owner (ownerOf)'].concat(VAULTS.map(function (v) {
+      return 'Lock link — ' + v.name + ' ' + short(v.address) + ' (' + v.source + ')';
+    })).concat(['Block', 'Read at']);
+    var rows = ids.map(function (id, i) {
+      var r = owners[i] || { ok: false, error: 'not read' };
+      var l = links[i] || VAULTS.map(function () { return unv('not read'); });
+      return [
+        '<span class="mono">' + esc(id.toString()) + '</span>',
+        attr(NFT),
+        r.ok ? '<span class="mono">' + attr(r.value) + '</span>' : unv(r.error)
+      ].concat(l).concat([
+        esc(String(S.block)),
+        esc(utc(S.readAt))
+      ]);
+    });
+    el('tok-wrap').innerHTML = table(headers, rows);
+  }
+
+  // ── 2. lock IDs ───────────────────────────────────────────────────
+  async function readLocks() {
+    var out = '';
+    for (var vi = 0; vi < VAULTS.length; vi++) {
+      var v = VAULTS[vi];
+      var sec = 'Lock IDs';
+      var count = await call(sec, 'lockCount() · ' + v.name, v.address, 'lockCount()', [], decUint);
+      var head = '<h3 style="margin:14px 0 2px;font-size:14px">' + esc(v.name) + ' · ' + attr(v.address) + '</h3>' +
+        '<p class="note">' + esc(v.source) + '</p>';
+      if (!count.ok) {
+        out += head + '<p class="note unv">lockCount Unavailable: ' + esc(count.error) + '</p>';
+        continue;
+      }
+      var n = Number(count.value);
+      out += head + '<p class="note">lockCount() read <b>' + esc(String(count.value)) + '</b> at block ' + esc(String(S.block)) + '.</p>';
+      if (n === 0) {
+        out += '<p class="note">No lock records on this vault: lockCount read 0 (a read zero, not missing data).</p>';
+        continue;
+      }
+      if (n > 200) {
+        out += '<p class="note unv">lockCount is ' + esc(String(n)) + '; this page reads the first 200 records only.</p>';
+        n = 200;
+      }
+      var rows = [];
+      for (var id = 1; id <= n; id++) {
+        var lock = await call(sec, 'getLock(uint256) · ' + v.name, v.address, 'getLock(uint256)',
+          [{ type: 'uint256', value: id }], decLock, String(id));
+        var face = await call(sec, 'getLockFaceValueETH(uint256) · ' + v.name, v.address, 'getLockFaceValueETH(uint256)',
+          [{ type: 'uint256', value: id }], decUint, String(id));
+        if (!lock.ok) {
+          rows.push([
+            '<span class="mono">' + esc(String(id)) + '</span>',
+            unv(lock.error),
+            unv(face.error),
+            unv('—'),
+            unv('—'),
+            'Not read: getLock did not answer',
+            '—'
+          ]);
+          continue;
+        }
+        var L = lock.value;
+        var tokenCells = [];
+        var linkCells = [];
+        for (var ti = 0; ti < L.tokenIds.length; ti++) {
+          var tid = L.tokenIds[ti];
+          var toLock = await call(sec, 'tokenIdToLockId(uint256) · ' + v.name, v.address, 'tokenIdToLockId(uint256)',
+            [{ type: 'uint256', value: tid }], decUint, tid.toString());
+          var locked = await call(sec, 'isMintingRightLocked(uint256) · ' + v.name, v.address, 'isMintingRightLocked(uint256)',
+            [{ type: 'uint256', value: tid }], decBool, tid.toString());
+          tokenCells.push('<span class="mono">' + esc(tid.toString()) + '</span>');
+          var confirmed = toLock.ok && locked.ok && toLock.value === BigInt(id) && locked.value === true;
+          linkCells.push(
+            '<span class="mono">' + esc(tid.toString()) + '</span>: ' +
+            (toLock.ok ? 'tokenIdToLockId ' + esc(toLock.value.toString()) : unv(toLock.error)) +
+            ', ' + (locked.ok ? 'isMintingRightLocked ' + (locked.value ? 'true' : 'false') : unv(locked.error)) +
+            ' → ' + (confirmed ? '<span class="ok">confirmed link</span>' : '<span class="unv">not confirmed</span>')
+          );
+        }
+        rows.push([
+          '<span class="mono">' + esc(String(id)) + '</span>',
+          tokenCells.length ? tokenCells.join('<br>') : '<span class="unv">getLock returned no token IDs</span>',
+          face.ok ? esc(fmtEth(face.value)) : unv(face.error),
+          L.active ? '<span class="ok">true</span>' : 'false',
+          L.expiresAt === 0n ? '0 (recorded: no expiry)' : esc(String(L.expiresAt)),
+          linkCells.length ? linkCells.join('<br>') : 'No token link recorded',
+          L.purpose ? esc(L.purpose) : '—'
+        ]);
+      }
+      out += '<div class="scroll">' + table(['Lock ID', 'Token IDs (getLock)', 'Face (getLockFaceValueETH)', 'Active', 'Expires at', 'Token link, as confirmed by the contract', 'Purpose'], rows) + '</div>';
+    }
+    el('lock-wrap').innerHTML = out;
+  }
+
+  // ── 3. fractional tokens ───────────────────────────────────────────
+  async function readFractional() {
+    var out = '';
+    for (var i = 0; i < FRACTIONAL.length; i++) {
+      var f = FRACTIONAL[i];
+      var sec = 'Fractional tokens';
+      var head = '<h3 style="margin:14px 0 2px;font-size:14px">' + esc(f.label) + ' · ' + attr(f.address) + '</h3>';
+      var name = await call(sec, 'name() · ' + f.label, f.address, 'name()', [], decString);
+      var symbol = await call(sec, 'symbol() · ' + f.label, f.address, 'symbol()', [], decString);
+      var decimals = await call(sec, 'decimals() · ' + f.label, f.address, 'decimals()', [], decUint);
+      var supply = await call(sec, 'totalSupply() · ' + f.label, f.address, 'totalSupply()', [], decUint);
+
+      out += head + '<div class="kv">' +
+        '<div><b>Name</b><span>' + (name.ok ? esc(name.value) : unv(name.error)) + '</span></div>' +
+        '<div><b>Symbol</b><span>' + (symbol.ok ? esc(symbol.value) : unv(symbol.error)) + '</span></div>' +
+        '<div><b>Decimals</b><span>' + (decimals.ok ? esc(decimals.value.toString()) : unv(decimals.error)) + '</span></div>' +
+        '<div><b>totalSupply</b><span>' + (supply.ok ? esc(supply.value.toString()) : unv(supply.error)) + '</span></div>' +
+        '</div>';
+
+      var walk = await allLogs(sec, 'Transfer logs · ' + f.label, f.address, TOPIC_TRANSFER, 0, 40);
+      if (!walk.ok) {
+        out += '<p class="note unv">Holders Unavailable: ' + esc(walk.error) + '</p>';
+        continue;
+      }
+      if (!walk.complete) {
+        out += '<p class="note unv">Holders Unavailable: the log walk stopped at page ' + esc(String(walk.pages)) +
+          ', so the holder list would be partial.</p>';
+        continue;
+      }
+      var bal = {};
+      walk.items.forEach(function (log) {
+        var topics = log.topics || [];
+        if (!Array.isArray(topics) || topics.length < 3) return;
+        var from = '0x' + String(topics[1]).slice(26).toLowerCase();
+        var to = '0x' + String(topics[2]).slice(26).toLowerCase();
+        var val = BigInt('0x' + strip(log.data || '0x0'));
+        if (to !== ZERO_ADDR) bal[to] = (bal[to] || 0n) + val;
+        if (from !== ZERO_ADDR) bal[from] = (bal[from] || 0n) - val;
+      });
+      var holders = Object.keys(bal).filter(function (a) { return bal[a] !== 0n; })
+        .sort(function (a, b) { return bal[a] > bal[b] ? -1 : bal[a] < bal[b] ? 1 : 0; });
+      var sum = holders.reduce(function (acc, a) { return acc + bal[a]; }, 0n);
+
+      if (!holders.length) {
+        out += '<p class="note">No Transfer logs on this contract at or below block ' + esc(String(S.block)) +
+          '. The list is complete for the logs, and the supply read above is ' +
+          (supply.ok ? esc(supply.value.toString()) : unv(supply.error)) + '.</p>';
+        continue;
+      }
+      var rows = holders.map(function (a) {
+        return [attr(a), '<span class="mono">' + esc(bal[a].toString()) + '</span>', unv('not read — holder reads come from the Transfer logs alone')];
+      });
+      out += '<p class="note">' + esc(String(holders.length)) + ' holder(s) from ' + esc(String(walk.items.length)) +
+        ' Transfer log(s), ' + esc(String(walk.pages)) + ' page(s); sum of balances ' +
+        (supply.ok && sum === supply.value ? '<span class="ok">' + esc(sum.toString()) + ' — equals totalSupply</span>' : esc(sum.toString())) + '.</p>' +
+        '<div class="scroll">' + table(['Holder address', 'Balance (raw units, from Transfer logs)', 'Note'], rows) + '</div>';
+    }
+    el('frac-wrap').innerHTML = out;
+  }
+
+  // ── 4. verification ────────────────────────────────────────────────
+  function renderVerification() {
+    var okCount = S.reads.filter(function (r) { return r.ok; }).length;
+    var failed = S.reads.filter(function (r) { return !r.ok; }).length;
+    kv(el('ver-kv'), [
+      ['Chain', esc(CHAIN.name + ' (chain ' + CHAIN.id + ')')],
+      ['Pinned block', S.block ? esc(String(S.block)) : unv('none')],
+      ['Read timestamp', esc(utc(S.readAt))],
+      ['Reads answered', '<span class="ok">' + esc(String(okCount)) + '</span>'],
+      ['Reads unavailable', failed ? '<span class="unv">' + esc(String(failed)) + '</span>' : '0'],
+      ['RPC', esc(RPC)],
+      ['Logs source', esc(BS + '/api/v2/addresses/<contract>/logs')]
+    ]);
+
+    var groups = {};
+    var order = [];
+    S.reads.forEach(function (r) {
+      var key = r.section + '|' + r.label + '|' + r.contract + '|' + r.call;
+      if (!groups[key]) {
+        groups[key] = { section: r.section, label: r.label, contract: r.contract, call: r.call, block: r.block, at: r.at, ok: 0, bad: 0, firstError: '', args: r.args };
+        order.push(key);
+      }
+      if (r.ok) groups[key].ok++; else { groups[key].bad++; if (!groups[key].firstError) groups[key].firstError = r.detail; }
+    });
+    if (!order.length) {
+      el('ver-wrap').innerHTML = '<p class="note">Not read yet.</p>';
+      return;
+    }
+    var rows = order.map(function (key) {
+      var g = groups[key];
+      var status = g.bad === 0
+        ? '<span class="ok">read</span>'
+        : (g.ok === 0 ? unv(g.firstError) : '<span class="unv">' + esc(String(g.bad)) + ' of ' + esc(String(g.ok + g.bad)) + ' unavailable · ' + esc(g.firstError) + '</span>');
+      return [
+        esc(g.section),
+        esc(g.label),
+        attr(g.contract),
+        '<span class="mono">' + esc(g.call) + '</span>' + (g.args ? '<br><span class="muted mono">' + esc(g.args) + '</span>' : ''),
+        esc(g.block ? String(g.block) : '—'),
+        esc(utc(g.at)),
+        g.bad === 0 ? esc(String(g.ok)) + ' read' : (g.ok === 0 ? '0 read' : esc(String(g.ok)) + ' read'),
+        status
+      ];
+    });
+    el('ver-wrap').innerHTML = table(['Section', 'Value', 'Source contract', 'Call', 'Block', 'Read at', 'Answered', 'Status'], rows);
+  }
+
+  // ── run ────────────────────────────────────────────────────────────
+  async function run() {
+    if (S.running) return;
+    S.running = true;
+    el('run').disabled = true;
+    S.reads = [];
+    S.readAt = new Date().toISOString();
+    var st = selfTest();
+    if (!st.ok) {
+      el('sel-pill').textContent = 'Selector self-test: FAILED';
+      el('sel-pill').className = 'pill bad';
+      el('status').innerHTML = 'The page refused to read: its selector self-test failed (' +
+        esc(st.failed.map(function (c) { return c[0]; }).join(', ')) + '). Every value stays Unavailable.';
+      S.running = false;
+      el('run').disabled = false;
+      return;
+    }
+
+    el('status').textContent = 'Pinning the Mainnet block…';
+    S.readAt = new Date().toISOString();
+    var bn = await rpc('eth_blockNumber', []);
+    if (!bn.ok) {
+      record('Verification', 'eth_blockNumber', 'RPC', 'eth_blockNumber()', '', false, bn.error);
+      el('pin-pill').textContent = 'Block: Unavailable';
+      el('pin-pill').className = 'pill unv';
+      el('status').innerHTML = 'No block could be pinned: ' + esc(bn.error) + '. Nothing was read, nothing is shown as zero.';
+      S.running = false;
+      el('run').disabled = false;
+      return;
+    }
+    S.block = parseInt(bn.result, 16);
+    record('Verification', 'eth_blockNumber', 'RPC', 'eth_blockNumber()', '', true, '');
+    el('pin-pill').textContent = 'Block: ' + S.block;
+    el('pin-pill').className = 'pill ok';
+    el('time-pill').textContent = 'Read at: ' + utc(S.readAt);
+
+    try {
+      await readTokens();
+      el('status').textContent = 'Reading lock records…';
+      await readLocks();
+      el('status').textContent = 'Reading fractional tokens…';
+      await readFractional();
+      renderVerification();
+      el('status').textContent = 'Read complete at block ' + S.block + ' — ' + utc(S.readAt) + '.';
+    } catch (e) {
+      el('status').innerHTML = '<span class="unv">The run stopped: ' + esc(e && e.message ? e.message : String(e)) + '</span>';
+      renderVerification();
+    } finally {
+      S.running = false;
+      el('run').disabled = false;
+    }
+  }
+
+  el('run').addEventListener('click', run);
+  var t = selfTest();
+  el('sel-pill').textContent = 'Selector self-test: ' + (t.ok ? 'passed' : 'failed');
+  el('sel-pill').className = 'pill ' + (t.ok ? 'ok' : 'bad');
+})();
+</script>
+</body>
+</html>
