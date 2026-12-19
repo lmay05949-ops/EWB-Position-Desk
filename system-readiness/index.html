@@ -419,12 +419,14 @@
     S.sim = null;
     if (!S.block || !S.results || !S.results.accounts) {
       el('sim-wrap').innerHTML = '<p class="note unv">Read Mainnet first: the simulation needs the pinned block and its reads.</p>';
+      render();
       button.disabled = false;
       return;
     }
     var amount = usdcBase(el('sim-usdc').value);
     if (amount === null) {
       el('sim-wrap').innerHTML = '<p class="note unv">Enter a USDC amount (up to 6 decimals, above zero) to simulate the draw.</p>';
+      render();
       button.disabled = false;
       return;
     }
