@@ -59,6 +59,7 @@
     gates and the USDC drawdown preflight — reads through the same layer and shows the same block and read
     time. Read-only reads: no wallet connection, no approval, no signature, no transaction — the signing-only workflow (section 12) asks the connected Ballet wallet for <code>eth_signTransaction</code> only on an explicit signing button and never broadcasts.
   </p>
+  <p class="note" id="stack-nav">Open the <a href="/">EWB Position Desk dashboard</a> (read-only); this panel and the dashboard read the same contracts independently.</p>
   <div class="bar">
     <button id="run" type="button">Read Mainnet</button>
     <span class="pill" id="chain-pill">Chain: not read</span>
