@@ -43,9 +43,9 @@
 <body>
 <div class="wrap">
 <h1><span class="mark">A</span>Aave dapp · Ballet sign</h1>
-<p class="muted">Ethereum Mainnet · chain 1 · 5,000 USDC borrow payload. No broadcast. Nonce, gas limit and EIP-1559 fees are read from the read-only Mainnet RPC shown below; no value is invented. Wallet interaction is only <code>eth_accounts</code>, <code>eth_requestAccounts</code>, <code>eth_chainId</code> and <code>eth_signTransaction</code>. No <code>eth_sendTransaction</code>, <code>eth_sendRawTransaction</code>, <code>wallet_sendCalls</code>, relayer or bundler is called. Raw signed bytes are never displayed, logged, put in the URL or sent to a third party.</p>
+<p class="muted">Ethereum Mainnet · chain 1 · 5,000 USDC borrow payload. <strong>One contract — the Aave Pool — and one call: borrow(USDC, 5000, 2, 0, Owner wallet); nothing else is signed, and no approval or delegation is presented.</strong> No broadcast. Nonce, gas limit and EIP-1559 fees are read from the read-only Mainnet RPC shown below; no value is invented. Wallet interaction is only <code>eth_accounts</code>, <code>eth_requestAccounts</code>, <code>eth_chainId</code> and <code>eth_signTransaction</code>. No <code>eth_sendTransaction</code>, <code>eth_sendRawTransaction</code>, <code>wallet_sendCalls</code>, relayer or bundler is called. Raw signed bytes are never displayed, logged, put in the URL or sent to a third party.</p>
 
-<div class="notice warn"><strong>Gate findings unchanged:</strong> Gate 3 FAIL (Owner wallet eligible Aave collateral 0), Gate 5 FAIL (available borrow 0), Gate 7 OPEN (estimate reverted, projected HF 0), F-12–F-14 unchanged. Signing is a signature test, not a live drawdown.</div>
+<div class="notice warn"><strong>Gate findings unchanged:</strong> Gate 3 FAIL (Owner wallet eligible Aave collateral 0), Gate 5 FAIL (available borrow 0), Gate 6 FAIL with the 5,000 USDC simulation (projected health factor 0; OPEN without a draw), Gate 7 OPEN (estimate reverted), F-12–F-14 unchanged. Signing is a signature test, not a live drawdown.</div>
 
 <h2>Wallet capability evidence — not assumed</h2>
 <table>
@@ -60,7 +60,7 @@
 <button id="prepare" type="button" class="ghost">Prepare transaction (read-only RPC)</button>
 <div id="prepare-state" class="muted">Not prepared. Nonce, gas limit and fee fields are not invented.</div>
 <div id="prepare-out"></div>
-<button id="rawhex" type="button" class="ghost">Download unsigned raw hex JSON (stop-send)</button>
+<button id="signpayload" type="button" class="ghost">Download the sign payload JSON (one file, stop-send, unsigned)</button>
 <div id="raw-state" class="muted">No unsigned raw hex yet. It is the EIP-2718 type-2 RLP the wallet's signature covers; nothing is sent.</div>
 <pre id="raw-out" style="white-space:pre-wrap;word-break:break-all;font-size:11px"></pre>
 
@@ -103,7 +103,7 @@
   <tr><td>F-12, F-13, F-14</td><td>CreditBridge wiring defects recorded</td><td>Unchanged by signing; this page does not repair or redeploy the bridge.</td></tr>
 </table>
 <div class="notice"><strong>Where the button is blocked:</strong> no injected <code>window.ethereum</code>; account other than the Owner wallet; chain other than 1; wallet does not support <code>eth_signTransaction</code>; transaction fields incomplete or changed before the signing prompt. No block is hidden as a zero or a successful signature.</div>
-<p class="muted"><a href="./index.html">Open the read-only dashboard</a> (same site). The Aave dapp URL is recorded in <a href="./aave-payload.json">aave-payload.json</a> under <code>aaveDapp.url</code>; this page does not link to the dapp.</p>
+<p class="muted"><a href="./index.html">Open the read-only dashboard</a> (same site). The single sign payload is <a href="./aave-sign-payload.json">aave-sign-payload.json</a> (its <code>aaveDapp.url</code> is app.aave.com); this page does not link to the dapp.</p>
 </div>
 <script src="./signing-only.js"></script>
 <script>
@@ -446,33 +446,71 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
 
-  function downloadRawHex() {
-    if (!state.unsigned || !state.prepared) { setText("raw-state", "No unsigned raw hex yet; prepare the transaction first. Nothing was sent."); return; }
+  function downloadSignPayload() {
+    if (!state.unsigned || !state.prepared) { setText("raw-state", "No sign payload yet; prepare the transaction first. Nothing was sent."); return; }
     var p = state.prepared, un = state.unsigned;
+    var worst = BigInt(p.gasLimit) * BigInt(p.maxFeePerGas);
     var out = {
-      schema: "ewb-aave-unsigned-raw-hex/v1",
-      status: "UNSIGNED — STOP-SEND (nothing broadcast)",
-      broadcast: false,
-      chainId: 1,
-      from: p.from, to: p.to, value: "0x0",
-      rawHex: un.rawHex, hash: un.hash, bytes: un.bytes,
-      fields: un.fields,
-      block: p.blockNumber, blockHash: p.blockHash, blockTime: p.blockTime,
-      nonce: p.nonce, gasLimit: p.gasLimit, gasSource: p.gasSource,
-      baseFeePerGas: p.baseFeePerGas, maxPriorityFeePerGas: p.maxPriorityFeePerGas, maxFeePerGas: p.maxFeePerGas,
-      note: "The unsigned EIP-2718 type-2 transaction and the keccak256 digest the wallet's eth_signTransaction signature covers. No signed bytes, no transaction hash and no broadcast are included; a wallet signature is not a borrow."
+      schema: "ewb-aave-sign-payload/v2",
+      title: "EWB — one sign payload: 5,000 USDC Aave V3 borrow, unsigned, stop-send",
+      status: "PREPARED — UNSIGNED — STOP-SEND (nothing signed or broadcast)",
+      signed: false, broadcast: false, executed: false, transactionHash: null,
+      singlePayload: "One consolidated sign payload; the unsigned raw hex, the signing hash, the prepared reads, the upfront cost and the rules are all in this file.",
+      network: { name: "Ethereum Mainnet", chainId: 1, chainIdHex: "0x1", eip155: "eip155:1" },
+      signer: {
+        wallet: "Ballet wallet", method: "eth_signTransaction",
+        allowedWalletMethods: ["eth_accounts", "eth_requestAccounts", "eth_chainId", "eth_signTransaction"],
+        forbiddenBroadcastMethods: ["eth_sendTransaction", "eth_sendRawTransaction", "wallet_sendCalls", "eth_sendUserOperation"],
+        broadcast: false, noThirdPartyDappOrWebsite: true,
+        expectedSigningResult: "SIGNED — NOT BROADCAST", unsupportedResult: "NOT SIGNABLE",
+        limitations: [
+          "Signing-only requires a wallet that implements eth_signTransaction and returns a raw signed transaction.",
+          "If the wallet cannot sign without submitting a transaction, the result is NOT SIGNABLE; this payload is never submitted through eth_sendTransaction, eth_sendRawTransaction or wallet_sendCalls.",
+          "A wallet signature is not an approval, a borrow or an executed transaction.",
+          "No private key, seed phrase or wallet credential is collected or stored."
+        ]
+      },
+      accounts: { ownerWallet: p.from, caller: p.from, onBehalfOf: p.from, delegator: p.from, sameWalletPath: true },
+      contracts: { aaveV3Pool: ADDR.POOL, usdc: ADDR.USDC, usdcVariableDebtToken: ADDR.DEBT_USDC, aEthWETH: ADDR.A_WETH, weth: ADDR.WETH },
+      borrow: {
+        functionSignature: "borrow(address,uint256,uint256,uint16,address)", selector: "0xa415bcad",
+        target: ADDR.POOL, valueWei: "0", valueHex: "0x0",
+        decodedArguments: { asset: ADDR.USDC, assetSymbol: "USDC", amountBaseUnits: "5000000000", amountDisplay: "5000", interestRateMode: 2, interestRateModeName: "variable", referralCode: 0, onBehalfOf: p.from },
+        usdcDestination: { address: p.from, basis: "Aave V3 Pool.borrow sends the borrowed asset to msg.sender; from (caller) and onBehalfOf are the Owner wallet, so the 5,000 USDC would go straight to the Owner wallet.", caveat: "The borrow would revert today: eligible collateral reads 0 (Gate 3 FAIL) and available borrow reads 0 (Gate 5 FAIL); signing is sign-only." },
+        calldata: p.data, transactionRequest: { from: p.from, to: p.to, value: "0x0", data: p.data, chainId: "0x1" }
+      },
+      delegation: { required: false, label: "NOT REQUIRED", reason: "Same-wallet path: caller = onBehalfOf = Owner wallet.", signatureRequestPresented: false },
+      preparation: {
+        state: "PREPARED", block: p.blockNumber, blockHash: p.blockHash, blockTime: p.blockTime,
+        nonce: p.nonce, gasLimit: p.gasLimit, gasSource: p.gasSource,
+        baseFeePerGas: p.baseFeePerGas, maxPriorityFeePerGas: p.maxPriorityFeePerGas, maxFeePerGas: p.maxFeePerGas,
+        decimalsCheck: "USDC 6, WETH 18 — eth_call decimals() at block " + p.blockNumber,
+        codeCheck: "Pool, USDC, USDC variable debt token and aEthWETH — eth_getCode at block " + p.blockNumber,
+        effect: "The gas limit is the block gasLimit: eth_estimateGas reverted at the node head. Preparing is not a gas simulation pass; Gate 7 remains OPEN. Signing stays a signature test; nothing is broadcast.",
+        checkedAt: new Date().toISOString()
+      },
+      unsignedRawHex: { type: "0x2", rawHex: un.rawHex, signingHash: un.hash, bytes: un.bytes, fields: un.fields,
+        note: "The unsigned EIP-2718 type-2 transaction RLP and the keccak256 of 0x02 || RLP; the wallet's eth_signTransaction signature covers this digest. No signed bytes or transaction hash are included." },
+      upfrontCost: {
+        worstCaseWei: worst.toString(), worstCaseEth: (Number(worst) / 1e18).toFixed(9),
+        ownerBalanceWei: "193226908279146", ownerBalanceEth: "0.000193226908279146", ownerBalanceAtBlock: 26666904,
+        covered: worst <= 193226908279146n,
+        note: "gasLimit × maxFeePerGas against the Owner wallet's recorded balance (block 26666904). Above the balance, a broadcast would be rejected for insufficient funds unless the wallet is topped up or a real eth_estimateGas answers (it reverts today). Signing is unaffected."
+      },
+      readinessRecorded: { block: 26667046, verdict: "NOT READY — 3 gate(s) failed, 2 open", gates: { "1": "PASS", "2": "OPEN", "3": "FAIL", "4": "PASS", "5": "FAIL", "6": "FAIL (projected 0 after the 5,000 USDC draw)", "7": "OPEN" }, note: "Recorded from the system-readiness page; not re-read by this page. Signing changes none of it." },
+      note: "One unsigned sign payload, stop-send: nothing is signed, broadcast or moved by this download. A wallet signature is not a borrow."
     };
     var blob = new Blob([JSON.stringify(out, null, 2)], { type: "application/json" });
     var url = URL.createObjectURL(blob);
     var a = document.createElement("a");
-    a.href = url; a.download = "aave-unsigned-raw-hex.json";
+    a.href = url; a.download = "aave-sign-payload.json";
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-    setText("raw-state", "Unsigned raw hex JSON downloaded (stop-send). Nothing was sent.");
+    setText("raw-state", "Sign payload JSON downloaded (one file, stop-send, unsigned). Nothing was sent.");
   }
 
   $("prepare").addEventListener("click", prepareTransaction);
-  $("rawhex").addEventListener("click", downloadRawHex);
+  $("signpayload").addEventListener("click", downloadSignPayload);
   $("connect").addEventListener("click", connectWallet);
   $("sign").addEventListener("click", signOnly);
   $("receipt").addEventListener("click", downloadReceipt);

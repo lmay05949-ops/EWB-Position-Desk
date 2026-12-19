@@ -29,8 +29,8 @@ the repository's own modules, at the blocks named.
 | # | Where | What was wrong | Fix |
 | --- | --- | --- | --- |
 | B-1 | `sign.html` | `ADDR` had no `WETH`, so the WETH `decimals()` `eth_call` went out without `to`; the node answered "stack underflow (0 <=> 1)" and Prepare was always NOT PREPARED | WETH address added; a failed decimals read is now named in the error | `31f08d3` |
-| B-2 | `sign.html` | the Gate 6 row said OPEN; with the 5,000 USDC simulation it is FAIL (projected health factor 0) | the row now states both and that signing does not change it | `aave-payload-raw-hex` commit |
-| B-3 | `aave-payload.json` | the preparation block/values were the earlier 26667044 read and there was no pointer to the raw hex | updated to the block 26667082 read, with the unsigned raw hex and signing hash recorded | same commit |
+| B-2 | `sign.html` | the Gate 6 row said OPEN; with the 5,000 USDC simulation it is FAIL (projected health factor 0) | the row now states both and that signing does not change it | `2b124af` |
+| B-3 | `aave-sign-payload.json` | the preparation block/values were the earlier 26667044 read and there was no pointer to the raw hex | consolidated into one sign payload at the block 26667082 read, with the unsigned raw hex and signing hash recorded | same commit |
 
 ## Open findings
 
@@ -52,8 +52,11 @@ signature test, not a drawdown.
 
 ## The stop-send raw hex
 
-`aave-payload-raw-hex.json`: the unsigned EIP-2718 type-2 transaction
-(`rawHex`, 209 bytes), its signing hash, the decoded fields, the prepared
-reads and the upfront cost. No signed bytes, no transaction hash and no
-broadcast are included; no send method (`eth_sendTransaction`,
-`eth_sendRawTransaction`, `wallet_sendCalls`) is called by the module.
+One consolidated sign payload, `aave-sign-payload.json` (replacing `aave-payload.json`
+and `aave-payload-raw-hex.json`): **one contract — the Aave Pool** — and one
+transaction, the unsigned EIP-2718 type-2 borrow call (`rawHex`, 209 bytes), its
+signing hash, the decoded fields, the prepared reads, the upfront cost and the
+recorded readiness. The dashboard, readiness, stack panel and snapshot remain
+live and read-only. No signed bytes, no transaction hash and no broadcast are
+included; no send method (`eth_sendTransaction`, `eth_sendRawTransaction`,
+`wallet_sendCalls`) is called by the module.
