@@ -223,6 +223,7 @@ test("11. Stale state is cleared before a new read", () => {
   assert.match(PAGE, /S\.block = null;[\s\S]*S\.blockTime = null;[\s\S]*S\.at = null;/);
   assert.match(PAGE, /function clearReadUI\(\)/);
   assert.match(PAGE, /clearReadUI\(\);/);
+  assert.match(PAGE, /<script src="\/system-readiness\/readiness-core\.js"><\/script>/);
 });
 
 test("12. Gate 2 requires an explicit saved operator record", () => {
