@@ -29,7 +29,51 @@
       "../wayne-rock"
     ],
     "found": "No node-payment schedule or manifest exists in the repositories: no node recipients, no amounts, no token, no payment contract and no total. The Position Desk reads the minting-rights locks only (lockCount, getLock, token IDs, ownerOf). The 5,000 USDC Aave payload (aave-sign-payload.json) is a separate drawdown, not node payments. The only 'schedule' records are the hourly read schedule (Simply Vault Two data.json) and one 'repayment schedule' line in EWB-Lock-Adapter/docs/EWB-Draw-Audit-630.md — neither is a node-payment schedule.",
-    "notInvented": "No address, amount, token, contract or total is filled in until a schedule or manifest is provided."
+    "notInvented": "No address, amount, token, contract or total is filled in until a schedule or manifest is provided.",
+    "closestRecords": [
+      {
+        "file": "EWB-Lock-Adapter/docs/EWB-Entitlement-Reconciliation.md",
+        "whatItHolds": "The four matters kept apart: the 174.3 ETH stated rights valuation (10% = 17.43 ETH); the 112.14 ETH proved primary revenue (10% = 11.214 ETH); the obligation and its payer (not identified); and the 0.03 ETH recovery in 0x4e66…4d58.",
+        "isNodePayment": false,
+        "why": "Two alternative bases for Wallet 1's entitlement; no node, no node recipients and no node amounts."
+      },
+      {
+        "file": "EWB-Lock-Adapter/docs/EWB-Audit-Pack.md (§4, the withdrawal ledger)",
+        "whatItHolds": "Six withdraw() transactions on 0x0c06…e3A4 (2022-01-31 to 2022-04-11) distributing 82% / 15% / 3% to 0x5db8…Ae7E (later 0x9e9b…5974), 0x04d5…B8A3 and 0x3C0E…A3ca.",
+        "isNodePayment": false,
+        "why": "Three fixed shareholder slots in the collection's revenue split; no node is named."
+      },
+      {
+        "file": "EWB-Lock-Adapter/docs/EWB-Campaign-Claim-Audit.md",
+        "whatItHolds": "Primary revenue reconstructed from Mint logs (96.36 ETH on 0x0c06…; ≈15.78 ETH on the second collection; 112.14 ETH in all), reconciled to the six withdrawals.",
+        "isNodePayment": false,
+        "why": "Sale receipts, not node payments."
+      },
+      {
+        "file": "EWB-Lock-Adapter/docs/EWB-Royalty-Stream.md and EWB-Royalty-Debt-Audit.md",
+        "whatItHolds": "Where income is created (primary split, marketplace creator earnings, licence royalties) and the document that would settle each (the grant, the marketplace earnings statement, the identities behind the payments).",
+        "isNodePayment": false,
+        "why": "Names streams and the documents that are missing; no node, no schedule of node payments."
+      },
+      {
+        "file": "Simply Vault Two/index.html and data.json",
+        "whatItHolds": "The hourly read schedule (a repository record, STALE when its readAt is over 3 hours old).",
+        "isNodePayment": false,
+        "why": "A schedule of reads, not of payments."
+      },
+      {
+        "file": "EWB Position Desk/index.html (the dashboard)",
+        "whatItHolds": "Minting-rights locks on 0x7048…07529 and 0x7B9f…9A08, the token IDs those locks hold, ownerOf and the lock links; the stated-claims block (174.3 ETH valuation, 9,319-of-10,000 V2 mapping, $25m artworks, Hard Scan).",
+        "isNodePayment": false,
+        "why": "Lock records, not a payment schedule; no node is named in them."
+      }
+    ],
+    "missingDocuments": [
+      "The agreement, allocation record or earnings ledger that names the nodes, their amounts and the token — not in any of the eleven repositories.",
+      "The marketplace creator-earnings statement (by period, with its payout address) — named as missing in EWB-Royalty-Debt-Audit.md and EWB-Entitlement-Reconciliation.md.",
+      "The rights grant naming beneficiary, base, rate, term and the payer it binds — named as the first missing document in EWB-Entitlement-Reconciliation.md.",
+      "The valuation report for the 174.3 ETH figure — stated, not observed."
+    ]
   },
   "required": {
     "fields": [
