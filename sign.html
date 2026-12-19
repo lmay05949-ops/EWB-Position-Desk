@@ -112,7 +112,8 @@
     POOL: "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
     USDC: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
     DEBT_USDC: "0x72E95b8931767C79bA4eEe721354d6E99a61D004",
-    A_WETH: "0x4d5F47FA6A74757f35C14fD3a6Ef8E3C9BC514E8"
+    A_WETH: "0x4d5F47FA6A74757f35C14fD3a6Ef8E3C9BC514E8",
+    WETH: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
   };
   var DATA = "0xa415bcad000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000000000000000012a05f20000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf";
   var MAX_AGE = 3 * 60 * 60 * 1000;
@@ -219,6 +220,10 @@
         rpc("eth_gasPrice", []).catch(function (e) { return { error: e.message || String(e) }; })
       ]);
       if (!reads[0] || reads[0] === "0x" || reads[1] === "0x" || reads[2] === "0x" || reads[3] === "0x") throw new Error("a required contract has no code at block " + blockNumber);
+      if (typeof reads[4] !== "string" || typeof reads[5] !== "string" || !/^0x[0-9a-fA-F]+$/.test(reads[4]) || !/^0x[0-9a-fA-F]+$/.test(reads[5])) {
+        throw new Error("decimals read failed: USDC " + (reads[4] && reads[4].error ? reads[4].error : "no usable answer") +
+          "; WETH " + (reads[5] && reads[5].error ? reads[5].error : "no usable answer"));
+      }
       var decUsdc = firstWord(reads[4]), decWeth = firstWord(reads[5]);
       if (decUsdc !== 6n) throw new Error("USDC decimals read " + decUsdc + ", not 6");
       if (decWeth !== 18n) throw new Error("WETH decimals read " + decWeth + ", not 18");
