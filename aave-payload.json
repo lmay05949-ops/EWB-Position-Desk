@@ -1,13 +1,21 @@
 {
   "schema": "ewb-aave-signing-payload/v1",
   "createdAt": "2026-12-19",
-  "status": "NOT PREPARED",
+  "status": "PREPARED — NOT SIGNED — NOT BROADCAST",
   "preparation": {
-    "state": "NOT PREPARED",
-    "failedRpc": "eth_estimateGas",
-    "error": "RPC eth_estimateGas error: execution reverted",
-    "effect": "The gas limit field is incomplete. No gas limit is substituted; signing stays locked and Gate 7 remains OPEN.",
-    "checkedAt": "2026-12-19"
+    "state": "PREPARED",
+    "block": 26667044,
+    "blockTime": "2026-12-19T21:16:35.000Z",
+    "nonce": "685",
+    "gasLimit": "60000000",
+    "gasSource": "block gasLimit at the pinned block (eth_estimateGas unavailable: execution reverted; not a simulation pass)",
+    "baseFeePerGas": "48349170",
+    "maxPriorityFeePerGas": "1885",
+    "maxFeePerGas": "96700225",
+    "decimalsCheck": "USDC 6, WETH 18 — eth_call decimals() at block 26667044",
+    "codeCheck": "Pool, USDC, USDC variable debt token and aEthWETH — eth_getCode at block 26667044",
+    "effect": "The gas limit is the block gasLimit, 60,000,000: eth_estimateGas reverted at the node head. Preparing is not a gas simulation pass; Gate 7 remains OPEN. Signing stays a signature test; nothing is broadcast.",
+    "checkedAt": "2026-12-19T21:17:00Z"
   },
   "signed": false,
   "broadcast": false,
@@ -105,6 +113,11 @@
       "referralCode": 0,
       "onBehalfOf": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf"
     },
+    "usdcDestination": {
+      "address": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+      "basis": "Aave V3 Pool.borrow(address,uint256,uint256,uint16,address) sends the borrowed asset to msg.sender (the caller). In this payload from (caller) = 0xc82A…46cf and onBehalfOf = 0xc82A…46cf, so the 5,000 USDC would go straight to the Owner wallet.",
+      "caveat": "The borrow would revert today: eligible collateral reads 0 (Gate 3 FAIL) and available borrow reads 0 (Gate 5 FAIL). This page signs only; nothing is broadcast and no USDC moves on signing."
+    },
     "calldata": "0xa415bcad000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000000000000000012a05f20000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf",
     "transactionRequest": {
       "from": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
@@ -131,20 +144,32 @@
   },
   "readiness": {
     "drawdownAuthorised": false,
-    "afterSigning": "Gate 3 FAIL, Gate 5 FAIL, Gate 7 OPEN and F-12–F-14 are unchanged. No borrow has been executed and no USDC has moved.",
+    "block": 26667046,
+    "verdict": "NOT READY — 3 gate(s) failed, 2 open",
+    "afterSigning": "Gate 3 FAIL, Gate 5 FAIL, Gate 6 FAIL (projected health factor 0 after the 5,000 USDC draw), Gate 7 OPEN and F-12–F-14 are unchanged. No borrow has been executed and no USDC has moved.",
     "gates": {
       "1": "PASS",
       "2": "OPEN",
       "3": "FAIL",
       "4": "PASS (same-wallet, caller = onBehalfOf)",
       "5": "FAIL",
-      "6": "OPEN",
+      "6": "FAIL (projected health factor 0 after the 5,000 USDC draw)",
       "7": "OPEN"
     },
     "gateReasons": {
       "3": "Owner wallet eligible Aave collateral reads 0; aEthWETH reads 0",
       "5": "Available borrows read 0 against the 5,000 USDC target",
-      "7": "eth_estimateGas for the borrow reverted; projected health factor 0"
+      "6": "Current health factor ∞ (no debt); projected health factor 0 after the 5,000 USDC draw (collateral 0)",
+      "7": "eth_estimateGas for the borrow reverted at the node head; projected health factor 0"
+    },
+    "simulation": {
+      "amount": "5000",
+      "amountBaseUnits": "5000000000",
+      "onBehalfOf": "Owner wallet",
+      "caller": "Owner wallet",
+      "estimate": "Unavailable — execution reverted (eth_estimateGas at the node head)",
+      "projectedHealthFactor": "0",
+      "readAt": "2026-12-19T21:17:29Z"
     },
     "defects": {
       "F-12": "High — contract wiring: EWBWhaleVault.creditBridge() points to 0x6ef427…9d41, not the expected EWBCreditBridge 0xb4145e…ba57; the bridge's onlyWhaleVault rejects calls from EWBWhaleVault.",
