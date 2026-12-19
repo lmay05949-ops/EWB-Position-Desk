@@ -60,6 +60,9 @@
 <button id="prepare" type="button" class="ghost">Prepare transaction (read-only RPC)</button>
 <div id="prepare-state" class="muted">Not prepared. Nonce, gas limit and fee fields are not invented.</div>
 <div id="prepare-out"></div>
+<button id="rawhex" type="button" class="ghost">Download unsigned raw hex JSON (stop-send)</button>
+<div id="raw-state" class="muted">No unsigned raw hex yet. It is the EIP-2718 type-2 RLP the wallet's signature covers; nothing is sent.</div>
+<pre id="raw-out" style="white-space:pre-wrap;word-break:break-all;font-size:11px"></pre>
 
 <h2>2. Log in — connect Ballet wallet</h2>
 <button id="connect" type="button">Connect Ballet wallet</button>
@@ -123,7 +126,7 @@
     catch (e) { return DEFAULT_RPC; }
   })();
   var $ = function (id) { return document.getElementById(id); };
-  var state = { prepared: null, signed: null, signedInfo: null, account: null, chainId: null, busy: false, log: [] };
+  var state = { prepared: null, signed: null, signedInfo: null, account: null, chainId: null, busy: false, log: [], unsigned: null };
 
   function setText(id, t) { var n = $(id); if (n) n.textContent = t; }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
@@ -262,12 +265,20 @@
       };
       var v = SO.validatePreparedFields(prep);
       if (!v.ok) throw new Error(v.errors.join("; "));
-      state.prepared = prep; state.signed = null; state.signedInfo = null;
+      if (typeof SO.unsignedType2Raw !== "function") throw new Error("signing-only.js has no unsignedType2Raw; nothing is prepared or signed");
+      var un = SO.unsignedType2Raw(prep);
+      state.prepared = prep; state.signed = null; state.signedInfo = null; state.unsigned = un;
+      var rawState = $("raw-state"), rawOut = $("raw-out");
+      if (rawState) rawState.textContent = "Unsigned raw hex ready: " + un.bytes + " bytes; signing hash " + un.hash + ". The wallet signs this digest; nothing is sent.";
+      if (rawOut) rawOut.textContent = un.rawHex;
       setText("prepare-state", "PREPARED — nonce, gas limit and fee fields are read or computed from read-only Mainnet data. Not signed; not broadcast.");
       renderPrepared();
       return prep;
     } catch (e) {
-      state.prepared = null;
+      state.prepared = null; state.unsigned = null;
+      var rs = $("raw-state"), ro = $("raw-out");
+      if (rs) rs.textContent = "No unsigned raw hex — the transaction is not prepared. Nothing is sent.";
+      if (ro) ro.textContent = "";
       setText("prepare-state", "NOT PREPARED — " + (e && e.message ? e.message : String(e)) + ". No value was invented; nothing was signed or sent.");
       renderPrepared();
       return null;
@@ -435,7 +446,33 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
 
+  function downloadRawHex() {
+    if (!state.unsigned || !state.prepared) { setText("raw-state", "No unsigned raw hex yet; prepare the transaction first. Nothing was sent."); return; }
+    var p = state.prepared, un = state.unsigned;
+    var out = {
+      schema: "ewb-aave-unsigned-raw-hex/v1",
+      status: "UNSIGNED — STOP-SEND (nothing broadcast)",
+      broadcast: false,
+      chainId: 1,
+      from: p.from, to: p.to, value: "0x0",
+      rawHex: un.rawHex, hash: un.hash, bytes: un.bytes,
+      fields: un.fields,
+      block: p.blockNumber, blockHash: p.blockHash, blockTime: p.blockTime,
+      nonce: p.nonce, gasLimit: p.gasLimit, gasSource: p.gasSource,
+      baseFeePerGas: p.baseFeePerGas, maxPriorityFeePerGas: p.maxPriorityFeePerGas, maxFeePerGas: p.maxFeePerGas,
+      note: "The unsigned EIP-2718 type-2 transaction and the keccak256 digest the wallet's eth_signTransaction signature covers. No signed bytes, no transaction hash and no broadcast are included; a wallet signature is not a borrow."
+    };
+    var blob = new Blob([JSON.stringify(out, null, 2)], { type: "application/json" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = "aave-unsigned-raw-hex.json";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    setText("raw-state", "Unsigned raw hex JSON downloaded (stop-send). Nothing was sent.");
+  }
+
   $("prepare").addEventListener("click", prepareTransaction);
+  $("rawhex").addEventListener("click", downloadRawHex);
   $("connect").addEventListener("click", connectWallet);
   $("sign").addEventListener("click", signOnly);
   $("receipt").addEventListener("click", downloadReceipt);

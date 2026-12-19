@@ -815,6 +815,28 @@
       accessList: []
     });
   }
+  // The stop-send raw hex: the unsigned EIP-2718 type-2 transaction, RLP-encoded,
+  // and the keccak256 digest the wallet's signature covers.  It is the same
+  // digest validateWalletSignatureEvidence recomputes from a signed return, so the
+  // two can be compared before anything is sent.  Nothing here broadcasts.
+  function unsignedType2Raw(prep) {
+    var tx = buildType2Tx(prep);
+    var unsigned = rlpList([
+      rlpInt(tx.chainId), rlpInt(tx.nonce), rlpInt(tx.maxPriorityFeePerGas), rlpInt(tx.maxFeePerGas),
+      rlpInt(tx.gas), rlpAddress(tx.to), rlpInt(tx.value), rlpData(tx.data), rlpList([])
+    ]);
+    var raw = [0x02].concat(unsigned);
+    return Object.freeze({
+      rawHex: hexFromBytes(raw),
+      hash: "0x" + keccak256Bytes(raw),
+      bytes: raw.length,
+      fields: Object.freeze({
+        chainId: CHAIN_ID, nonce: tx.nonce, gasLimit: tx.gas, maxFeePerGas: tx.maxFeePerGas,
+        maxPriorityFeePerGas: tx.maxPriorityFeePerGas, to: tx.to, value: "0x0",
+        data: tx.data, dataLength: bytesFromHex(tx.data).length, accessList: 0
+      })
+    });
+  }
   function toSignParams(tx) {
     var out = toTxParams(tx);
     if (tx.type !== undefined) out.type = "0x" + toBigInt(tx.type).toString(16);
@@ -973,6 +995,7 @@
     toSignParams: toSignParams,
     validateType2TxFields: validateType2TxFields,
     validatePreparedFields: validatePreparedFields,
+    unsignedType2Raw: unsignedType2Raw,
     buildType2Tx: buildType2Tx,
     validateWalletConnection: validateWalletConnection,
     validateWalletSignatureEvidence: validateWalletSignatureEvidence,

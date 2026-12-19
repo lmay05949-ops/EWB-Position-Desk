@@ -554,6 +554,25 @@ test("21. signTransactionOnly verifies returned raw before assigning SIGNED", as
   assert.equal(badProvider.calls.some(c => mod.SEND_METHODS.includes(c.method)), false);
 });
 
+test("23. unsigned raw hex (stop-send) is 0x02 || RLP and its hash is keccak256 of it", () => {
+  const un = mod.unsignedType2Raw(PREP);
+  assert.ok(un.rawHex.startsWith("0x02"));
+  assert.equal(hexToBytes(un.rawHex)[0], 0x02);
+  assert.equal(un.bytes, hexToBytes(un.rawHex).length);
+  assert.equal(un.hash, "0x" + mod.keccak256Bytes(hexToBytes(un.rawHex)));
+  assert.equal(un.fields.chainId, 1);
+  assert.equal(un.fields.nonce, "0xc");
+  assert.equal(un.fields.gasLimit, "0x33450");
+  assert.equal(un.fields.maxPriorityFeePerGas, "0x3b9aca00");
+  assert.equal(un.fields.maxFeePerGas, "0xb2d05e00");
+  assert.equal(un.fields.to.toLowerCase(), POOL.toLowerCase());
+  assert.equal(un.fields.value, "0x0");
+  assert.equal(un.fields.data.toLowerCase(), mod.expectedBorrowData().toLowerCase());
+  assert.equal(un.fields.dataLength, (mod.expectedBorrowData().length - 2) / 2);
+  assert.equal(un.fields.accessList, 0);
+  assert.throws(() => mod.unsignedType2Raw(Object.assign({}, PREP, { gasLimit: undefined })));
+});
+
 test("22. STATUS has no EXECUTED value and valid evidence reports verified fields", () => {
   assert.deepEqual(Object.keys(mod.STATUS).sort(), ["NOT_SIGNABLE", "PREPARED", "SIGNED_NO_BROADCAST"]);
   assert.equal(Object.prototype.hasOwnProperty.call(mod.STATUS, "EXECUTED"), false);
