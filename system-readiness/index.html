@@ -175,7 +175,9 @@
   })();
   var RPC = RPC_CHOICES[0];
   var RPC_FALLBACK = RPC_CHOICES.length > 1 ? RPC_CHOICES[1] : null;
+  var RPC_TIMEOUT_MS = 15000;
   var RPC_USED = {};
+  var RPC_FAILED = {};
   var A = {
     owner: '0xc82a59594560a3010f336ebe2e9cc4794dcd46cf',
     mintVault: '0x2e4c26b33ae96823e1c37cdbcb28df0169a2738d',
@@ -293,35 +295,66 @@
     var whole = s.slice(0, s.length - d), frac = d ? s.slice(s.length - d).replace(/0+$/, '') : '';
     return (neg ? '-' : '') + whole + (frac ? '.' + frac : '');
   }
-  function rec(section, label, contract, call, args, ok, detail) {
-    S.reads.push({ section: section, label: label, contract: contract, call: call, args: args || '', block: S.block, at: S.at, ok: ok, detail: detail || '' });
+  function rec(section, label, contract, call, args, ok, detail, info) {
+    var rpcInfo = info || {};
+    S.reads.push({ section: section, label: label, contract: contract, call: call, args: args || '', block: S.block, at: S.at, ok: ok, detail: detail || '',
+      endpoint: rpcInfo.endpoint || null, attempts: Array.isArray(rpcInfo.attempts) ? rpcInfo.attempts : [] });
   }
+  function rpcFailure(endpoint) { RPC_FAILED[endpoint] = (RPC_FAILED[endpoint] || 0) + 1; }
+  function isHexQuantity(value) { return typeof value === 'string' && /^0x[0-9a-fA-F]+$/.test(value); }
 
   var id = 0;
   async function rpc(method, params) {
-    var last = { ok: false, error: 'RPC unreachable' };
+    var attempts = [];
+    var last = { ok: false, error: 'RPC unreachable', endpoint: null, attempts: attempts };
     for (var i = 0; i < RPC_CHOICES.length; i++) {
       var endpoint = RPC_CHOICES[i];
-      var res;
+      var controller = (typeof AbortController === 'function') ? new AbortController() : null;
+      var timedOut = false;
+      var timer = controller ? setTimeout(function () { timedOut = true; controller.abort(); }, RPC_TIMEOUT_MS) : null;
       try {
-        res = await fetch(endpoint, { method: 'POST', cache: 'no-store', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method: method, params: params }) });
-      } catch (e) {
-        last = { ok: false, error: 'RPC unreachable (' + (e && e.message ? e.message : 'fetch failed') + ')' };
-        continue;
-      }
-      if (!res.ok) { last = { ok: false, error: 'RPC HTTP ' + res.status }; continue; }
-      var d; try { d = await res.json(); } catch (e) { last = { ok: false, error: 'RPC did not answer JSON' }; continue; }
-      RPC_USED[endpoint] = (RPC_USED[endpoint] || 0) + 1;
-      if (d.error) {
-        var msg = d.error.message || 'RPC error';
-        if (i + 1 < RPC_CHOICES.length && /rate|limit|too many|busy|capacity|timeout/i.test(msg)) {
-          last = { ok: false, error: msg };
+        var opts = { method: 'POST', cache: 'no-store', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method: method, params: params }) };
+        if (controller) opts.signal = controller.signal;
+        var res = await fetch(endpoint, opts);
+        if (!res.ok) {
+          var httpErr = 'RPC HTTP ' + res.status;
+          rpcFailure(endpoint);
+          attempts.push({ endpoint: endpoint, ok: false, error: httpErr });
+          last = { ok: false, error: httpErr, endpoint: null, attempts: attempts };
           continue;
         }
-        return { ok: false, error: msg };
+        var d;
+        try { d = await res.json(); }
+        catch (e) {
+          var jsonErr = 'RPC did not answer JSON';
+          rpcFailure(endpoint);
+          attempts.push({ endpoint: endpoint, ok: false, error: jsonErr });
+          last = { ok: false, error: jsonErr, endpoint: null, attempts: attempts };
+          continue;
+        }
+        if (d.error) {
+          var msg = d.error.message || 'RPC error';
+          rpcFailure(endpoint);
+          attempts.push({ endpoint: endpoint, ok: false, error: msg });
+          last = { ok: false, error: msg, endpoint: endpoint, attempts: attempts };
+          if (i + 1 < RPC_CHOICES.length && /rate|limit|too many|busy|capacity|timeout/i.test(msg)) continue;
+          return { ok: false, error: msg, endpoint: endpoint, attempts: attempts };
+        }
+        RPC_USED[endpoint] = (RPC_USED[endpoint] || 0) + 1;
+        attempts.push({ endpoint: endpoint, ok: true });
+        return { ok: true, result: d.result, endpoint: endpoint, attempts: attempts };
+      } catch (e) {
+        var err = (timedOut || (controller && controller.signal && controller.signal.aborted))
+          ? 'RPC timeout after ' + Math.round(RPC_TIMEOUT_MS / 1000) + ' s'
+          : 'RPC unreachable (' + (e && e.message ? e.message : 'fetch failed') + ')';
+        rpcFailure(endpoint);
+        attempts.push({ endpoint: endpoint, ok: false, error: err });
+        last = { ok: false, error: err, endpoint: null, attempts: attempts };
+        continue;
+      } finally {
+        if (timer) clearTimeout(timer);
       }
-      return { ok: true, result: d.result };
     }
     return last;
   }
@@ -329,17 +362,17 @@
 
   async function call(section, label, contract, sig, args, dec, argText) {
     var at = argText || (args || []).map(function (a) { return String(a.v); }).join(', ');
-    if (!S.block) { rec(section, label, contract, sig, at, false, 'no pinned block'); return { ok: false, error: 'no pinned block' }; }
+    if (!S.block) { rec(section, label, contract, sig, at, false, 'no pinned block', { endpoint: null, attempts: [] }); return { ok: false, error: 'no pinned block', endpoint: null, attempts: [] }; }
     var r = await rpc('eth_call', [{ to: contract, data: enc(sig, args) }, tag()]);
-    if (!r.ok) { rec(section, label, contract, sig, at, false, r.error); return { ok: false, error: r.error }; }
+    if (!r.ok) { rec(section, label, contract, sig, at, false, r.error, r); return { ok: false, error: r.error, endpoint: r.endpoint || null, attempts: r.attempts || [] }; }
     try {
       var v = dec(r.result);
-      rec(section, label, contract, sig, at, true, '');
-      return { ok: true, value: v };
+      rec(section, label, contract, sig, at, true, '', r);
+      return { ok: true, value: v, endpoint: r.endpoint || null, attempts: r.attempts || [] };
     } catch (e) {
       var m = e && e.message ? e.message : 'decode failed';
-      rec(section, label, contract, sig, at, false, m);
-      return { ok: false, error: m };
+      rec(section, label, contract, sig, at, false, m, r);
+      return { ok: false, error: m, endpoint: r.endpoint || null, attempts: r.attempts || [] };
     }
   }
   function decAcct(h) {
@@ -484,6 +517,10 @@
       out['simulation.caller'] = { status: 'read', value: S.sim.caller };
       out['simulation.block'] = { status: 'read', value: S.sim.block };
       out['simulation.at'] = { status: 'read', value: S.sim.at };
+      out['simulation.estimateBlockTag'] = { status: 'read', value: S.sim.estimateBlockTag || 'latest' };
+      out['simulation.estimateEndpoint'] = S.sim.estimate.endpoint
+        ? { status: 'read', value: S.sim.estimate.endpoint }
+        : { status: 'unavailable', value: null, error: 'no endpoint recorded' };
       out['simulation.estimate'] = S.sim.estimate.ok
         ? { status: 'read', value: S.sim.estimate.value.toString() }
         : { status: 'unavailable', value: null, error: S.sim.estimate.error || 'unavailable' };
@@ -537,8 +574,12 @@
       rpc: RPC,
       rpcIsPublic: RPC === 'https://cloudflare-eth.com' || RPC === 'https://ethereum-rpc.publicnode.com',
       rpcFallback: RPC_FALLBACK,
+      rpcTimeoutMs: RPC_TIMEOUT_MS,
       rpcEndpointsUsed: Object.keys(RPC_USED).sort(),
+      rpcEndpointSuccesses: Object.assign({}, RPC_USED),
+      rpcEndpointFailures: Object.assign({}, RPC_FAILED),
       rpcFallbackUsed: !!(RPC_FALLBACK && RPC_USED[RPC_FALLBACK] > 0),
+      rpcFallbackAttempted: !!(RPC_FALLBACK && ((RPC_USED[RPC_FALLBACK] || 0) + (RPC_FAILED[RPC_FALLBACK] || 0) > 0)),
       readAt: S.at || null,
       readsAnswered: okN,
       readsUnavailable: badN,
@@ -555,7 +596,7 @@
       verdict: verdictCode + ' — ' + fails + ' gate(s) failed, ' + opens + ' open',
       gates: G.map(function (x) {
         var simGate = x.n === 7 && S.sim;
-        return {
+        var gate = {
           id: x.n,
           name: x.name,
           status: x.state.toUpperCase(),
@@ -566,9 +607,16 @@
           reason: x.state === 'pass' ? null : (x.state === 'fail' ? 'gate failed on the pinned-block read' : 'gate stays open: read unavailable or not confirmed'),
           remediation: null
         };
+        if (simGate) {
+          gate.estimateBlockTag = S.sim.estimateBlockTag || 'latest';
+          gate.estimateEndpoint = S.sim.estimate.endpoint || null;
+          gate.estimateAttempts = S.sim.estimate.attempts || [];
+        }
+        return gate;
       }),
       reads: S.reads.map(function (r) {
-        return { section: r.section, label: r.label, contract: r.contract, call: r.call, args: r.args || '', block: r.block, readAt: r.at, status: r.ok ? 'read' : 'unavailable', detail: r.detail || null };
+        return { section: r.section, label: r.label, contract: r.contract, call: r.call, args: r.args || '', block: r.block, readAt: r.at,
+          status: r.ok ? 'read' : 'unavailable', detail: r.detail || null, endpoint: r.endpoint || null, attempts: r.attempts || [] };
       }),
       values: collectValues(),
       comparison: { previousGeneratedAt: null, previousPinnedBlock: null, changed: { gates: [], values: [] } },
@@ -698,17 +746,42 @@
       ' (' + report.readsAnswered + ' read(s) answered, ' + report.readsUnavailable + ' unavailable). Nothing was sent; no wallet was involved.';
   }
 
+  function clearReadUI() {
+    el('gate-wrap').innerHTML = '<p class="note">Not read yet.</p>';
+    el('sim-wrap').innerHTML = '<p class="note">Gate 7 has no simulation yet: read Mainnet, enter a USDC amount, then press Simulate gate 7.</p>';
+    el('wire-kv').innerHTML = '';
+    el('wire-wrap').innerHTML = '<p class="note">Not read yet.</p>';
+    el('res-wrap').innerHTML = '<p class="note">Not read yet.</p>';
+    el('acct-wrap').innerHTML = '<p class="note">Not read yet.</p>';
+    el('tok-wrap').innerHTML = '<p class="note">Not read yet.</p>';
+    el('ver-kv').innerHTML = '';
+    el('ver-wrap').innerHTML = '<p class="note">Not read yet.</p>';
+    el('verdict').textContent = 'Verdict: not read';
+    el('verdict').className = 'verdict';
+    el('chain-pill').textContent = 'Chain: not read';
+    el('chain-pill').className = 'pill';
+    el('pin-pill').textContent = 'Block: not pinned';
+    el('pin-pill').className = 'pill';
+    el('time-pill').textContent = 'Block time: not read';
+    el('time-pill').className = 'pill';
+    el('rpc-note').textContent = 'RPC: ' + RPC_CHOICES.join(' → ') + ' — not read yet';
+  }
+
   async function read() {
     var button = el('run');
     if (button.disabled) return;
     button.disabled = true;
     S.reads = []; S.results = {};
+    S.block = null;
+    S.blockTime = null;
+    S.at = null;
     S.sim = null;
     S.done = false;
     S.report = null;
     RPC_USED = {};
+    RPC_FAILED = {};
     el('sim-run').disabled = true;
-    el('sim-wrap').innerHTML = '<p class="note">Gate 7 has no simulation yet: read Mainnet, enter a USDC amount, then press Simulate gate 7.</p>';
+    clearReadUI();
     el('report-status').textContent = 'Reading Mainnet; the weekly report waits for the pinned block and every read.';
     renderReport();
     var t = selfTest();
@@ -723,24 +796,48 @@
     el('status').textContent = 'Reading chain and block…';
     var ch = await rpc('eth_chainId', []);
     var bn = await rpc('eth_blockNumber', []);
+    var chainId = ch.ok && isHexQuantity(ch.result) ? parseInt(ch.result, 16) : null;
+    if (ch.ok && (chainId === null || !isFinite(chainId))) {
+      ch = { ok: false, error: 'eth_chainId returned an invalid hex quantity', endpoint: ch.endpoint || null, attempts: ch.attempts || [] };
+      chainId = null;
+    }
+    var blockNum = bn.ok && isHexQuantity(bn.result) ? parseInt(bn.result, 16) : null;
+    if (bn.ok && (blockNum === null || !isFinite(blockNum) || blockNum <= 0)) {
+      bn = { ok: false, error: 'eth_blockNumber returned an invalid hex quantity', endpoint: bn.endpoint || null, attempts: bn.attempts || [] };
+      blockNum = null;
+    }
     if (!bn.ok) {
+      S.block = null;
+      S.blockTime = null;
       el('pin-pill').textContent = 'Block: Unavailable';
+      el('pin-pill').className = 'pill bad';
+      el('status').textContent = 'Block could not be pinned: ' + (bn.error || 'Unavailable') + '. Nothing was read, nothing is shown as zero.';
+      rec('Chain', 'eth_chainId', 'RPC', 'eth_chainId', '', ch.ok, ch.ok ? 'chain ' + chainId : ch.error, ch);
+      rec('Chain', 'eth_blockNumber', 'RPC', 'eth_blockNumber', '', false, bn.error || 'Unavailable', bn);
       button.disabled = false;
       el('sim-run').disabled = true;
+      renderReport();
       return;
     }
-    S.block = parseInt(bn.result, 16);
+    S.block = blockNum;
     var blk = await rpc('eth_getBlockByNumber', [tag(), false]);
-    S.blockTime = blk.ok && blk.result && blk.result.timestamp ? new Date(parseInt(blk.result.timestamp, 16) * 1000).toISOString() : null;
+    var blockTime = null;
+    if (blk.ok && blk.result && isHexQuantity(blk.result.timestamp)) {
+      var ts = parseInt(blk.result.timestamp, 16);
+      if (isFinite(ts) && ts > 0) {
+        try { blockTime = new Date(ts * 1000).toISOString(); } catch (e) { blockTime = null; }
+      }
+    }
+    S.blockTime = blockTime;
     rec('Chain', 'eth_getBlockByNumber (block timestamp)', 'RPC', 'eth_getBlockByNumber', String(S.block), !!S.blockTime,
-      S.blockTime ? S.blockTime : (blk.ok ? 'no timestamp in the header' : blk.error));
+      S.blockTime ? S.blockTime : (blk.ok ? 'no valid timestamp in the header' : blk.error), blk);
     el('time-pill').textContent = 'Block time: ' + (S.blockTime ? utc(S.blockTime) : 'Unavailable');
     el('time-pill').className = 'pill ' + (S.blockTime ? 'ok' : 'unv');
     el('rpc-note').textContent = 'RPC: ' + RPC_CHOICES.join(' → ') + ' — external public endpoint(s), read-only, no key and no wallet; override with ?rpc=https://…' +
       ' · local read time: ' + utc(S.at);
-    S.results.chainId = ch.ok ? parseInt(ch.result, 16) : null;
-    rec('Chain', 'eth_chainId', 'RPC', 'eth_chainId', '', ch.ok, ch.ok ? 'chain ' + S.results.chainId : ch.error);
-    rec('Chain', 'eth_blockNumber', 'RPC', 'eth_blockNumber', '', true, 'block ' + S.block);
+    S.results.chainId = ch.ok ? chainId : null;
+    rec('Chain', 'eth_chainId', 'RPC', 'eth_chainId', '', ch.ok, ch.ok ? 'chain ' + S.results.chainId : ch.error, ch);
+    rec('Chain', 'eth_blockNumber', 'RPC', 'eth_blockNumber', '', true, 'block ' + S.block, bn);
     el('chain-pill').textContent = 'Chain: ' + (ch.ok ? S.results.chainId : 'Unavailable');
     el('chain-pill').className = 'pill ' + (ch.ok && S.results.chainId === 1 ? 'ok' : 'bad');
     el('pin-pill').textContent = 'Block: ' + S.block;
@@ -867,11 +964,21 @@
     var est = await rpc('eth_estimateGas', [{ from: callerAddr, to: A.pool, data: data }]);
     var gas = null;
     if (est.ok) {
-      try { gas = BigInt(est.result); } catch (e) { est = { ok: false, error: 'the estimate did not parse as a gas number' }; }
+      if (!isHexQuantity(est.result)) {
+        est = { ok: false, error: 'the estimate did not return a hex gas quantity', endpoint: est.endpoint || null, attempts: est.attempts || [] };
+      } else {
+        try {
+          gas = BigInt(est.result);
+          if (gas <= 0n) throw new Error('zero gas');
+        } catch (e) {
+          gas = null;
+          est = { ok: false, error: 'the estimate did not parse as a positive gas number', endpoint: est.endpoint || null, attempts: est.attempts || [] };
+        }
+      }
     }
     rec('Gate 7', 'eth_estimateGas · borrow(USDC, ' + amount.toString() + ' base units, 2, 0, ' + obName + ')',
-      A.pool, 'eth_estimateGas', 'from ' + callerName + ', onBehalfOf ' + obName + ', block ' + S.block,
-      est.ok, est.ok ? 'gas ' + est.result : est.error);
+      A.pool, 'eth_estimateGas', 'from ' + callerName + ', onBehalfOf ' + obName + '; estimate at node head (latest); projected HF at pinned block ' + S.block,
+      est.ok, est.ok ? 'gas ' + est.result : est.error, est);
 
     var acct = S.results.accounts[obName];
     var usdcPrice = S.results.valuation && S.results.valuation.usdcPrice;
@@ -890,13 +997,15 @@
 
     S.sim = {
       amount: units(amount, 6), baseUnits: amount.toString(), ob: obName, caller: callerName,
-      estimate: est.ok ? { ok: true, value: gas } : { ok: false, error: est.error },
-      hf: hf, block: S.block, at: at
+      estimate: est.ok
+        ? { ok: true, value: gas, blockTag: 'latest', endpoint: est.endpoint || null, attempts: est.attempts || [] }
+        : { ok: false, error: est.error, blockTag: 'latest', endpoint: est.endpoint || null, attempts: est.attempts || [] },
+      hf: hf, block: S.block, estimateBlockTag: 'latest', at: at
     };
     var rows = [
       ['Amount (USDC)', esc(units(amount, 6)) + ' · ' + esc(amount.toString()) + ' base units', esc(String(S.block)), esc(utc(at)), ad(A.pool)],
       ['eth_estimateGas · borrow(USDC, ' + esc(amount.toString()) + ', 2, 0, ' + esc(obName) + ') · from ' + esc(callerName),
-        gas !== null ? esc(gas.toString()) + ' gas' : unv(S.sim.estimate.error), esc(String(S.block)), esc(utc(at)), ad(A.pool)],
+        gas !== null ? esc(gas.toString()) + ' gas' : unv(S.sim.estimate.error), 'latest (node head)', esc(utc(at)), ad(A.pool)],
       ['Projected health factor · ' + esc(obName) + ' after the draw', hf.ok ? esc(units(hf.value, 18)) : unv(hf.error),
         esc(String(S.block)), esc(utc(at)), ad(A.pool)]
     ];
@@ -1004,8 +1113,8 @@
     var s7 = 'open', t7 = 'Not simulated yet: read Mainnet, enter a USDC amount and press Simulate gate 7';
     if (S.sim) {
       var sim = S.sim;
-      var gasTxt = sim.estimate.ok ? 'eth_estimateGas ' + esc(String(sim.estimate.value)) + ' gas'
-        : 'eth_estimateGas ' + unv(sim.estimate.error);
+      var gasTxt = sim.estimate.ok ? 'eth_estimateGas at node head (latest) ' + esc(String(sim.estimate.value)) + ' gas'
+        : 'eth_estimateGas at node head (latest) ' + unv(sim.estimate.error);
       var hfTxt = sim.hf.ok ? 'projected health factor ' + esc(units(sim.hf.value, 18))
         : 'projected health factor ' + unv(sim.hf.error);
       t7 = gasTxt + ' · ' + hfTxt + ' — ' + esc(sim.amount) + ' USDC from ' + esc(sim.caller) + ' on ' +
@@ -1139,7 +1248,8 @@
       ['Block timestamp', S.blockTime ? esc(utc(S.blockTime)) : unv('not read')],
       ['Local read timestamp', esc(utc(S.at))],
       ['RPC source', esc(RPC) + (RPC_FALLBACK ? ' <span class="muted">(fallback ' + esc(RPC_FALLBACK) + ')</span>' : '') +
-        (Object.keys(RPC_USED).length ? '<br><span class="muted">answered on: ' + esc(Object.keys(RPC_USED).sort().join(', ')) + '</span>' : '')],
+        (Object.keys(RPC_USED).length ? '<br><span class="muted">succeeded on: ' + esc(Object.keys(RPC_USED).sort().join(', ')) + '</span>' : '') +
+        (Object.keys(RPC_FAILED).length ? '<br><span class="muted">failed attempts on: ' + esc(Object.keys(RPC_FAILED).sort().join(', ')) + '</span>' : '')],
       ['Reads answered', '<span class="ok">' + okN + '</span>'],
       ['Reads unavailable', badN ? '<span class="unv">' + badN + '</span>' : '0'],
       ['Gates', '<span class="bad">' + fails + ' fail</span> · <span class="unv">' + opens + ' open</span> · <span class="ok">' + (G.length - fails - opens) + ' pass</span>']
@@ -1162,8 +1272,10 @@
     });
     el('ver-wrap').innerHTML = table(['Section', 'Value', 'Source contract', 'Call', 'Block', 'Read at', 'Status'], vrows);
     var usedRpc = Object.keys(RPC_USED).sort();
+    var failedRpc = Object.keys(RPC_FAILED).sort();
     el('rpc-note').textContent = 'RPC: ' + RPC_CHOICES.join(' → ') + ' — external public endpoint(s), read-only, no key and no wallet; override with ?rpc=https://…' +
-      ' · local read time: ' + utc(S.at) + (usedRpc.length ? ' · answered on: ' + usedRpc.join(', ') : '');
+      ' · local read time: ' + utc(S.at) + (usedRpc.length ? ' · succeeded on: ' + usedRpc.join(', ') : '') +
+      (failedRpc.length ? ' · failed attempts on: ' + failedRpc.join(', ') : '');
     renderReport();
   }
 
