@@ -585,7 +585,7 @@
     g.push({ n: 4, name: 'Credit delegation covers the draw, where caller ≠ onBehalfOf',
       need: 'borrowAllowance(onBehalfOf, caller) ≥ 5,000 USDC; not needed when the account borrows for itself', got: t4, state: s4 });
     var s5 = 'open', t5 = 'Unavailable';
-    var usdcPrice = R.valuation && R.valuation.usdcPrice;
+    var usdcPrice = (R.valuation && R.valuation.usdcPrice) || W.usdcPrice;
     if (a3 && a3.acct && a3.acct.ok && usdcPrice && usdcPrice.ok) {
       var targetBase = (TARGET_USDC * usdcPrice.value) / 1000000n;
       var avail = a3.acct.value.available;
@@ -877,7 +877,8 @@
       A.pool, 'eth_estimateGas', 'from ' + callerName + ', onBehalfOf ' + obName + ', block ' + S.block, est.ok, est.ok ? 'gas ' + est.result : est.error);
 
     var acct = S.results.accounts[obName];
-    var usdcPrice = S.results.valuation && S.results.valuation.usdcPrice;
+    var usdcPrice = (S.results.valuation && S.results.valuation.usdcPrice) ||
+      (S.results.wiring && S.results.wiring.usdcPrice);
     var hf;
     if (acct && acct.acct && acct.acct.ok && usdcPrice && usdcPrice.ok) {
       var drawnBase = (amount * usdcPrice.value) / 1000000n;
