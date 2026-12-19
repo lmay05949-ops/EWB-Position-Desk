@@ -165,12 +165,17 @@
 <script>
 (function () {
   'use strict';
-  // The only external source: a public Ethereum Mainnet JSON-RPC (read-only, no key, no indexer).
-  // It can be overridden with ?rpc=https://… (https only); the page shows which endpoint it used.
-  var RPC = (function () {
+  // The only external source: public Ethereum Mainnet JSON-RPC (read-only, no key, no indexer).
+  // The primary endpoint is Cloudflare's public Ethereum gateway; the publicnode endpoint is
+  // a fallback when Cloudflare refuses or drops a call. ?rpc=https://… overrides both.
+  var RPC_CHOICES = (function () {
     var p = new URLSearchParams(location.search).get('rpc');
-    return p && /^https:\/\//i.test(p) ? p : 'https://ethereum-rpc.publicnode.com';
+    if (p && /^https:\/\//i.test(p)) return [p];
+    return ['https://cloudflare-eth.com', 'https://ethereum-rpc.publicnode.com'];
   })();
+  var RPC = RPC_CHOICES[0];
+  var RPC_FALLBACK = RPC_CHOICES.length > 1 ? RPC_CHOICES[1] : null;
+  var RPC_USED = {};
   var A = {
     owner: '0xc82a59594560a3010f336ebe2e9cc4794dcd46cf',
     mintVault: '0x2e4c26b33ae96823e1c37cdbcb28df0169a2738d',
@@ -294,15 +299,31 @@
 
   var id = 0;
   async function rpc(method, params) {
-    var res;
-    try {
-      res = await fetch(RPC, { method: 'POST', cache: 'no-store', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method: method, params: params }) });
-    } catch (e) { return { ok: false, error: 'RPC unreachable (' + (e && e.message ? e.message : 'fetch failed') + ')' }; }
-    if (!res.ok) return { ok: false, error: 'RPC HTTP ' + res.status };
-    var d; try { d = await res.json(); } catch (e) { return { ok: false, error: 'RPC did not answer JSON' }; }
-    if (d.error) return { ok: false, error: d.error.message || 'RPC error' };
-    return { ok: true, result: d.result };
+    var last = { ok: false, error: 'RPC unreachable' };
+    for (var i = 0; i < RPC_CHOICES.length; i++) {
+      var endpoint = RPC_CHOICES[i];
+      var res;
+      try {
+        res = await fetch(endpoint, { method: 'POST', cache: 'no-store', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method: method, params: params }) });
+      } catch (e) {
+        last = { ok: false, error: 'RPC unreachable (' + (e && e.message ? e.message : 'fetch failed') + ')' };
+        continue;
+      }
+      if (!res.ok) { last = { ok: false, error: 'RPC HTTP ' + res.status }; continue; }
+      var d; try { d = await res.json(); } catch (e) { last = { ok: false, error: 'RPC did not answer JSON' }; continue; }
+      RPC_USED[endpoint] = (RPC_USED[endpoint] || 0) + 1;
+      if (d.error) {
+        var msg = d.error.message || 'RPC error';
+        if (i + 1 < RPC_CHOICES.length && /rate|limit|too many|busy|capacity|timeout/i.test(msg)) {
+          last = { ok: false, error: msg };
+          continue;
+        }
+        return { ok: false, error: msg };
+      }
+      return { ok: true, result: d.result };
+    }
+    return last;
   }
   function tag() { return '0x' + BigInt(S.block).toString(16); }
 
@@ -514,7 +535,10 @@
       pinnedBlock: S.block,
       blockTimestamp: S.blockTime || null,
       rpc: RPC,
-      rpcIsPublic: RPC === 'https://ethereum-rpc.publicnode.com',
+      rpcIsPublic: RPC === 'https://cloudflare-eth.com' || RPC === 'https://ethereum-rpc.publicnode.com',
+      rpcFallback: RPC_FALLBACK,
+      rpcEndpointsUsed: Object.keys(RPC_USED).sort(),
+      rpcFallbackUsed: !!(RPC_FALLBACK && RPC_USED[RPC_FALLBACK] > 0),
       readAt: S.at || null,
       readsAnswered: okN,
       readsUnavailable: badN,
@@ -682,6 +706,7 @@
     S.sim = null;
     S.done = false;
     S.report = null;
+    RPC_USED = {};
     el('sim-run').disabled = true;
     el('sim-wrap').innerHTML = '<p class="note">Gate 7 has no simulation yet: read Mainnet, enter a USDC amount, then press Simulate gate 7.</p>';
     el('report-status').textContent = 'Reading Mainnet; the weekly report waits for the pinned block and every read.';
@@ -711,7 +736,7 @@
       S.blockTime ? S.blockTime : (blk.ok ? 'no timestamp in the header' : blk.error));
     el('time-pill').textContent = 'Block time: ' + (S.blockTime ? utc(S.blockTime) : 'Unavailable');
     el('time-pill').className = 'pill ' + (S.blockTime ? 'ok' : 'unv');
-    el('rpc-note').textContent = 'RPC: ' + RPC + ' — external public endpoint, read-only, no key and no wallet; override with ?rpc=https://…' +
+    el('rpc-note').textContent = 'RPC: ' + RPC_CHOICES.join(' → ') + ' — external public endpoint(s), read-only, no key and no wallet; override with ?rpc=https://…' +
       ' · local read time: ' + utc(S.at);
     S.results.chainId = ch.ok ? parseInt(ch.result, 16) : null;
     rec('Chain', 'eth_chainId', 'RPC', 'eth_chainId', '', ch.ok, ch.ok ? 'chain ' + S.results.chainId : ch.error);
@@ -745,7 +770,7 @@
     var RL = S.results.reserves = { tokens: [], rows: [] };
     if (W.reserveList.ok) {
       RL.tokens = W.reserveList.value;
-      RL.rows = await mapLimit(W.reserveList.value, 6, async function (tok) {
+      RL.rows = await mapLimit(W.reserveList.value, 2, async function (tok) {
         var cfg2 = await call('Wiring', 'getReserveConfigurationData(' + tok.symbol + ') · PoolDataProvider', A.dataProvider,
           'getReserveConfigurationData(address)', [{ t: 'address', v: tok.address }], decCfg, tok.address);
         var pr = await call('Wiring', 'getAssetPrice(' + tok.symbol + ') · AaveOracle', A.aaveOracle,
@@ -1113,7 +1138,8 @@
       ['Pinned block', S.block ? esc(String(S.block)) : unv('none')],
       ['Block timestamp', S.blockTime ? esc(utc(S.blockTime)) : unv('not read')],
       ['Local read timestamp', esc(utc(S.at))],
-      ['RPC source', esc(RPC)],
+      ['RPC source', esc(RPC) + (RPC_FALLBACK ? ' <span class="muted">(fallback ' + esc(RPC_FALLBACK) + ')</span>' : '') +
+        (Object.keys(RPC_USED).length ? '<br><span class="muted">answered on: ' + esc(Object.keys(RPC_USED).sort().join(', ')) + '</span>' : '')],
       ['Reads answered', '<span class="ok">' + okN + '</span>'],
       ['Reads unavailable', badN ? '<span class="unv">' + badN + '</span>' : '0'],
       ['Gates', '<span class="bad">' + fails + ' fail</span> · <span class="unv">' + opens + ' open</span> · <span class="ok">' + (G.length - fails - opens) + ' pass</span>']
@@ -1135,6 +1161,9 @@
         esc(r.block ? String(r.block) : '—'), esc(utc(r.at)), stt];
     });
     el('ver-wrap').innerHTML = table(['Section', 'Value', 'Source contract', 'Call', 'Block', 'Read at', 'Status'], vrows);
+    var usedRpc = Object.keys(RPC_USED).sort();
+    el('rpc-note').textContent = 'RPC: ' + RPC_CHOICES.join(' → ') + ' — external public endpoint(s), read-only, no key and no wallet; override with ?rpc=https://…' +
+      ' · local read time: ' + utc(S.at) + (usedRpc.length ? ' · answered on: ' + usedRpc.join(', ') : '');
     renderReport();
   }
 
