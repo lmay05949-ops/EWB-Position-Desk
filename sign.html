@@ -47,6 +47,22 @@
 
 <div class="notice warn"><strong>Gate findings unchanged:</strong> Gate 3 FAIL (Owner wallet eligible Aave collateral 0), Gate 5 FAIL (available borrow 0), Gate 7 OPEN (estimate reverted, projected HF 0), F-12–F-14 unchanged. This is a signature test, not a live drawdown.</div>
 
+<h2>Permission and gate audit — recorded, not re-read by this page</h2>
+<table>
+  <tr><th>Check</th><th>Recorded result</th><th>Effect on this button</th></tr>
+  <tr><td>Wallet permission — account</td><td>Owner wallet <code>0xc82A59594560A3010F336ebe2e9CC4794DCD46cf</code></td><td>The connected account must be this exact wallet; another account is blocked as wrong sender.</td></tr>
+  <tr><td>Wallet permission — chain</td><td>Ethereum Mainnet, chain 1</td><td>Another chain is blocked; no transaction is sent.</td></tr>
+  <tr><td>Wallet permission — methods</td><td><code>eth_accounts</code>, <code>eth_requestAccounts</code>, <code>eth_chainId</code>, <code>eth_signTransaction</code></td><td>An injected wallet is required. If the wallet does not support <code>eth_signTransaction</code>, the result is NOT SIGNABLE; it never falls back to <code>eth_sendTransaction</code>.</td></tr>
+  <tr><td>Gate 2 — operator confirmation</td><td>OPEN — no operator confirmation record</td><td>Not created by a signature; this button is a signature test, not a live drawdown.</td></tr>
+  <tr><td>Gate 3 — eligible collateral</td><td>FAIL — Owner wallet collateral 0, aEthWETH 0</td><td>Unchanged by signing; a signature does not supply collateral.</td></tr>
+  <tr><td>Gate 4 — credit delegation</td><td>PASS for this same-wallet pair (caller = onBehalfOf = Owner wallet)</td><td>Delegation is NOT REQUIRED; no delegation signature request is presented.</td></tr>
+  <tr><td>Gate 5 — borrowing capacity</td><td>FAIL — available borrows 0</td><td>Unchanged by signing; a signature is not a borrow.</td></tr>
+  <tr><td>Gate 6 — reserve status and health factor</td><td>OPEN — not decided by the recorded reads</td><td>Unchanged by signing.</td></tr>
+  <tr><td>Gate 7 — borrow simulation</td><td>OPEN — estimate reverted; projected HF 0</td><td>Unchanged by signing; this button does not simulate or estimate gas.</td></tr>
+  <tr><td>Wiring defects F-12, F-13, F-14</td><td>EWBWhaleVault.creditBridge() <code>0x6ef427…9d41</code>; EWBCreditBridge.whaleVault() <code>0x2e4c26…738d</code>; MintingRightsVault.creditBridge() reverts</td><td>Unchanged by signing; this page does not repair or redeploy the bridge.</td></tr>
+</table>
+<div class="notice"><strong>Where the button is blocked:</strong> (1) no injected <code>window.ethereum</code> in the browser; (2) a connected account other than the Owner wallet; (3) a chain other than 1; (4) a wallet that does not support <code>eth_signTransaction</code>. The first three print the reason beside the button; the fourth prints NOT SIGNABLE. No block is hidden as a zero or a successful signature.</div>
+
 <h2>1. Log in — check the payload locally</h2>
 <button id="check" type="button" class="ghost">Check payload (local, no network)</button>
 <div id="check-state" class="muted">Not checked.</div>
