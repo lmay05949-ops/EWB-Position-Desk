@@ -1,0 +1,37 @@
+{
+  "schema": "ewb-aave-unsigned-raw-hex/v1",
+  "status": "UNSIGNED — STOP-SEND (nothing broadcast)",
+  "broadcast": false,
+  "network": { "name": "Ethereum Mainnet", "chainId": 1 },
+  "from": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+  "to": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+  "value": "0x0",
+  "rawHex": "0x02f8ce018202ad82075d84074390b784039387009487870bca3f3fd6335c3f4ce8392d69350b4fa4e280b8a4a415bcad000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000000000000000012a05f20000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cfc0",
+  "signingHash": "0x0ee5e28888c5ec6a08d2098f1ca7e725c0b31fa1284b3159a8f9cfb7f1927fd0",
+  "bytes": 209,
+  "fields": {
+    "type": "0x2",
+    "chainId": "0x1",
+    "nonce": "0x2ad",
+    "maxPriorityFeePerGas": "0x75d",
+    "maxFeePerGas": "0x74390b7",
+    "gasLimit": "0x3938700",
+    "to": "0x87870bca3f3fd6335c3f4ce8392d69350b4fa4e2",
+    "value": "0x0",
+    "dataLength": 164,
+    "accessList": 0
+  },
+  "prepared": {
+    "nonce": "685",
+    "gasLimit": "60000000",
+    "baseFeePerGas": "60933293",
+    "maxPriorityFeePerGas": "1885",
+    "maxFeePerGas": "121868471",
+    "gasSource": "block gasLimit at the pinned block (eth_estimateGas unavailable: execution reverted; not a simulation pass)",
+    "decimals": "USDC 6, WETH 18 — eth_call decimals() at the pinned block",
+    "block": 26667082,
+    "blockHash": "0xfa054490aaff28d68c096d5f30b676fb8ef1e98ca231e026cf49cdeafd2c4e5b",
+    "blockTime": "2026-12-19T21:24:11.000Z"
+  },
+  "note": "The unsigned EIP-2718 type-2 transaction RLP the wallet's eth_signTransaction signature covers, and the keccak256 of 0x02 || RLP (the signing hash). The sign page computes it with EWBSigningOnly.unsignedType2Raw(prepared); the signed return is verified by validateWalletSignatureEvidence against the same digest. No signed bytes, no transaction hash and no broadcast are included. Nothing was sent; a wallet signature is not a borrow, and the 5,000 USDC would go to the caller, the Owner wallet, only if the borrow executes."
+}
