@@ -1,0 +1,13 @@
+// Cloudflare Workers static-assets configuration for EWB Position Desk.
+// Serves the repository root as static files: no build step, no server code.
+{
+  // Matches the existing Cloudflare Workers project name.
+  "name": "ewb-position-desk",
+  "compatibility_date": "2025-01-01",
+  // Static site only: root index.html, sign.html, system-readiness/ and stack-panel/.
+  "assets": {
+    "directory": "."
+  },
+  // Public workers.dev URL: https://ewb-position-desk.<account-subdomain>.workers.dev
+  "workers_dev": true
+}

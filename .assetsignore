@@ -1,0 +1,5 @@
+# Repository-internal files that must not be published as public assets.
+.github/
+*.test.cjs
+wrangler.jsonc
+.assetsignore
