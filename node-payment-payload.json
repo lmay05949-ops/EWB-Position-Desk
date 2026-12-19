@@ -1,0 +1,50 @@
+{
+  "schema": "ewb-node-payment-payload/v1",
+  "title": "EWB node-payment payload — one consolidated, unsigned stop-send",
+  "createdAt": "2026-12-19",
+  "status": "NOT POPULATED — no node-payment schedule exists in the repositories",
+  "signed": false,
+  "broadcast": false,
+  "executed": false,
+  "transactionHash": null,
+  "network": null,
+  "token": null,
+  "total": null,
+  "paymentContract": null,
+  "transferMethod": null,
+  "recipients": [],
+  "source": {
+    "schedule": null,
+    "searched": [
+      "EWB Position Desk",
+      "EWB-Lock-Adapter",
+      "EWBWhaleVaultV2",
+      "EWB Scanner",
+      "EWB-123",
+      "Simply Vault Two",
+      "Zanco",
+      "aave-dellagator-bridge",
+      "aca-erc20-wrapper",
+      "dellagator",
+      "../wayne-rock"
+    ],
+    "found": "No node-payment schedule or manifest exists in the repositories: no node recipients, no amounts, no token, no payment contract and no total. The Position Desk reads the minting-rights locks only (lockCount, getLock, token IDs, ownerOf). The 5,000 USDC Aave payload (aave-sign-payload.json) is a separate drawdown, not node payments. The only 'schedule' records are the hourly read schedule (Simply Vault Two data.json) and one 'repayment schedule' line in EWB-Lock-Adapter/docs/EWB-Draw-Audit-630.md — neither is a node-payment schedule.",
+    "notInvented": "No address, amount, token, contract or total is filled in until a schedule or manifest is provided."
+  },
+  "required": {
+    "fields": [
+      "recipients[].label",
+      "recipients[].address",
+      "recipients[].amountBaseUnits",
+      "token.address",
+      "token.symbol",
+      "token.decimals",
+      "paymentContract.address",
+      "transferMethod (function signature or method, e.g. transfer(address,uint256) or a payout function)",
+      "total (sum of the recipients' amounts, in base units)"
+    ],
+    "toBuild": "Given the schedule or manifest, this file becomes one sign payload: recipients, amounts, token, payment contract or transfer method, total, encoded calldata per recipient or one batch call, and the unsigned raw hex with its signing hash — unsigned, stop-send, nothing broadcast.",
+    "checks": "total must equal the sum of the recipients' amounts in base units; every address must be a 20-byte hex address; the token's decimals must be given; chainId must be 1; the payment contract must have code at the pinned block."
+  },
+  "note": "Read-only and unsigned. Nothing here is a payment until a schedule is supplied and signed. The dashboard's minting-rights locks are not a payment schedule, and no node is named in them."
+}

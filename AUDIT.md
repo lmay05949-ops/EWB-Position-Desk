@@ -51,6 +51,15 @@ would revert today: eligible collateral reads 0 (Gate 3 FAIL) and available
 borrow reads 0 (Gate 5 FAIL), and `eth_estimateGas` reverts — signing is a
 signature test, not a drawdown.
 
+## Node-payment payload (separate, not populated)
+
+`node-payment-payload.json` — the repositories hold **no node-payment
+schedule**: no node recipients, amounts, token, payment contract or total
+(searched all eleven repositories). The fields are `null` and `recipients` is
+`[]` until a schedule or manifest is supplied; nothing was invented. The 5,000
+USDC Aave payload is a drawdown, and the dashboard's minting-rights locks are
+not a payment schedule.
+
 ## The stop-send raw hex
 
 One consolidated sign payload, `aave-sign-payload.json` (replacing `aave-payload.json`
