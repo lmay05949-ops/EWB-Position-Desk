@@ -31,8 +31,7 @@
   var STATUS = Object.freeze({
     PREPARED: "PREPARED",
     SIGNED_NO_BROADCAST: "SIGNED — NOT BROADCAST",
-    NOT_SIGNABLE: "NOT SIGNABLE",
-    EXECUTED: "EXECUTED"
+    NOT_SIGNABLE: "NOT SIGNABLE"
   });
   // The signing workflow never changes these audit findings.  They are kept as
   // constants so a signature can never be mistaken for a cleared gate.
@@ -173,7 +172,7 @@
   function toBigInt(v) {
     if (typeof v === "bigint") return v;
     if (typeof v === "number") {
-      if (!isFinite(v) || Math.floor(v) !== v) throw new Error("not an integer");
+      if (!Number.isSafeInteger(v)) throw new Error("unsafe JavaScript number; use a decimal or hex string");
       return BigInt(v);
     }
     if (typeof v === "string" && /^(0x[0-9a-fA-F]+|\d+)$/.test(v.trim())) return BigInt(v.trim());
@@ -205,15 +204,25 @@
     return BigInt("0x" + w);
   }
   function normalizeChainId(v) {
+    var maxSafe = BigInt(Number.MAX_SAFE_INTEGER);
     try {
-      if (typeof v === "number") return v === CHAIN_ID ? CHAIN_ID : v;
+      if (typeof v === "number") {
+        if (!Number.isSafeInteger(v)) return null;
+        return v;
+      }
       if (typeof v === "string") {
         var s = v.trim();
-        if (/^0x[0-9a-fA-F]+$/.test(s)) return Number(BigInt(s));
-        if (/^\d+$/.test(s)) return Number(s);
-        return null;
+        var n;
+        if (/^0x[0-9a-fA-F]+$/.test(s)) n = BigInt(s);
+        else if (/^\d+$/.test(s)) n = BigInt(s);
+        else return null;
+        if (n < 0n || n > maxSafe) return null;
+        return Number(n);
       }
-      if (typeof v === "bigint") return Number(v);
+      if (typeof v === "bigint") {
+        if (v < 0n || v > maxSafe) return null;
+        return Number(v);
+      }
     } catch (e) { return null; }
     return null;
   }
@@ -535,16 +544,17 @@
     return { kind: "error", error: msg };
   }
   // Calls eth_signTransaction once.  Never falls back to a broadcast method.
-  function signTransactionOnly(provider, tx) {
+  // Type-2 fields are always validated and the returned raw transaction must
+  // decode, match every prepared field and recover the expected signer.
+  function signTransactionOnly(provider, tx, opts) {
+    var expectedSigner = opts && opts.expectedSigner ? opts.expectedSigner : ADDR.OWNER;
     var params;
     try {
-      if (tx && tx.type !== undefined) {
-        var tv = validateType2TxFields(tx);
-        if (!tv.ok) return Promise.resolve({
-          ok: false, status: STATUS.NOT_SIGNABLE, kind: "invalid", error: tv.errors.join("; "),
-          raw: null, broadcast: false, method: "eth_signTransaction", transactionHash: null
-        });
-      }
+      var tv = validateType2TxFields(tx, expectedSigner);
+      if (!tv.ok) return Promise.resolve({
+        ok: false, status: STATUS.NOT_SIGNABLE, kind: "invalid", error: tv.errors.join("; "),
+        raw: null, broadcast: false, method: "eth_signTransaction", transactionHash: null
+      });
       params = toSignParams(tx);
     } catch (e) {
       return Promise.resolve({
@@ -560,6 +570,14 @@
         return {
           ok: false, status: STATUS.NOT_SIGNABLE, kind: "unsupported",
           error: "wallet returned no signed raw transaction (signing-only unsupported by this wallet flow)",
+          raw: null, broadcast: false, method: "eth_signTransaction", transactionHash: null
+        };
+      }
+      var ev = validateWalletSignatureEvidence(raw, tx, expectedSigner);
+      if (!ev.ok) {
+        return {
+          ok: false, status: STATUS.NOT_SIGNABLE, kind: "invalid",
+          error: "wallet returned a signed transaction that did not verify: " + ev.errors.join("; "),
           raw: null, broadcast: false, method: "eth_signTransaction", transactionHash: null
         };
       }
@@ -631,19 +649,28 @@
     return rlpBytes(bytesFromHex(a));
   }
   function rlpData(h) { return rlpBytes(bytesFromHex(h)); }
-  function rlpDecodeAt(bytes, pos) {
+  function rlpDecodeAt(bytes, pos, depth) {
+    depth = depth || 0;
+    if (depth > 32) throw new Error("RLP nesting is too deep");
     if (pos < 0 || pos >= bytes.length) throw new Error("RLP ended early");
     var p = bytes[pos];
     if (p < 0x80) return { item: { bytes: [p] }, next: pos + 1 };
     if (p <= 0xb7) {
       var l = p - 0x80;
       if (pos + 1 + l > bytes.length) throw new Error("RLP short string");
-      return { item: { bytes: bytes.slice(pos + 1, pos + 1 + l) }, next: pos + 1 + l };
+      var shortBytes = bytes.slice(pos + 1, pos + 1 + l);
+      if (l === 1 && shortBytes[0] < 0x80) throw new Error("RLP non-canonical single byte string");
+      return { item: { bytes: shortBytes }, next: pos + 1 + l };
     }
     if (p <= 0xbf) {
       var ll = p - 0xb7;
+      if (ll < 1 || ll > 8) throw new Error("RLP long string length is out of range");
       if (pos + 1 + ll > bytes.length) throw new Error("RLP short string length");
-      var len1 = Number(bytesToInt(bytes.slice(pos + 1, pos + 1 + ll)));
+      if (bytes[pos + 1] === 0) throw new Error("RLP long string length has a leading zero");
+      var lenBig = bytesToInt(bytes.slice(pos + 1, pos + 1 + ll));
+      if (lenBig < 56n) throw new Error("RLP non-canonical long string length");
+      if (lenBig > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("RLP long string length is too large");
+      var len1 = Number(lenBig);
       if (pos + 1 + ll + len1 > bytes.length) throw new Error("RLP long string");
       return { item: { bytes: bytes.slice(pos + 1 + ll, pos + 1 + ll + len1) }, next: pos + 1 + ll + len1 };
     }
@@ -652,22 +679,36 @@
       var end = pos + 1 + l2;
       if (end > bytes.length) throw new Error("RLP short list");
       var out = [], at = pos + 1;
-      while (at < end) { var d = rlpDecodeAt(bytes, at); out.push(d.item); at = d.next; }
+      while (at < end) {
+        if (out.length > 1024) throw new Error("RLP list has too many items");
+        var d = rlpDecodeAt(bytes, at, depth + 1);
+        out.push(d.item); at = d.next;
+      }
       if (at !== end) throw new Error("RLP short list items");
       return { item: { list: out }, next: end };
     }
     var lll = p - 0xf7;
+    if (lll < 1 || lll > 8) throw new Error("RLP long list length is out of range");
     if (pos + 1 + lll > bytes.length) throw new Error("RLP long list length");
-    var len2 = Number(bytesToInt(bytes.slice(pos + 1, pos + 1 + lll)));
+    if (bytes[pos + 1] === 0) throw new Error("RLP long list length has a leading zero");
+    var lenBig2 = bytesToInt(bytes.slice(pos + 1, pos + 1 + lll));
+    if (lenBig2 < 56n) throw new Error("RLP non-canonical long list length");
+    if (lenBig2 > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("RLP long list length is too large");
+    var len2 = Number(lenBig2);
     var end2 = pos + 1 + lll + len2;
     if (end2 > bytes.length) throw new Error("RLP long list");
     var out2 = [], at2 = pos + 1 + lll;
-    while (at2 < end2) { var d2 = rlpDecodeAt(bytes, at2); out2.push(d2.item); at2 = d2.next; }
+    while (at2 < end2) {
+      if (out2.length > 1024) throw new Error("RLP list has too many items");
+      var d2 = rlpDecodeAt(bytes, at2, depth + 1);
+      out2.push(d2.item); at2 = d2.next;
+    }
     if (at2 !== end2) throw new Error("RLP long list items");
     return { item: { list: out2 }, next: end2 };
   }
   var SECP_P = 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2fn;
   var SECP_N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+  var SECP_HALF_N = SECP_N >> 1n;
   var SECP_G = { x: 0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798n, y: 0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8n };
   function mod(a, m) { a = a % m; return a < 0n ? a + m : a; }
   function modPow(b, e, m) { var r = 1n; b = mod(b, m); while (e > 0n) { if (e & 1n) r = (r * b) % m; b = (b * b) % m; e >>= 1n; } return r; }
@@ -743,9 +784,10 @@
       if (prep.baseFeePerGas !== undefined && prep.maxPriorityFeePerGas !== undefined && prep.maxFeePerGas !== undefined &&
           errors.every(function (x) { return !/fee/i.test(x); })) {
         var base = toBigInt(prep.baseFeePerGas), tip = toBigInt(prep.maxPriorityFeePerGas), max = toBigInt(prep.maxFeePerGas);
-        if (base < 0n) errors.push("prepared base fee is negative");
-        if (tip < 0n) errors.push("prepared max priority fee is negative");
-        if (max < 0n) errors.push("prepared max fee is negative");
+        var maxU256 = (1n << 256n) - 1n;
+        if (base < 0n || base > maxU256) errors.push("prepared base fee is out of range");
+        if (tip < 0n || tip > maxU256) errors.push("prepared max priority fee is out of range");
+        if (max < 0n || max > maxU256) errors.push("prepared max fee is out of range");
         if (max < base) errors.push("prepared max fee is below the base fee");
         if (max < tip) errors.push("prepared max fee is below the max priority fee");
         if (max < base + tip) errors.push("prepared max fee does not cover base fee plus priority fee");
@@ -784,20 +826,25 @@
     if (tx.accessList !== undefined) out.accessList = tx.accessList;
     return out;
   }
-  function validateType2TxFields(tx) {
+  function validateType2TxFields(tx, expectedSigner) {
     var errors = [];
+    var expected = expectedSigner || ADDR.OWNER;
     tx = tx || {};
     try {
-      if (tx.type === undefined || toBigInt(tx.type) !== 2n) errors.push("transaction type is not 2 (EIP-1559)");
-      if (!isAddress(tx.from) || !sameAddress(tx.from, ADDR.OWNER)) errors.push("transaction from is not the Owner wallet");
+      if (tx.type === undefined || tx.type === null || tx.type === "") errors.push("transaction type is missing");
+      else if (toBigInt(tx.type) !== 2n) errors.push("transaction type is not 2 (EIP-1559)");
+      if (!isAddress(tx.from) || !sameAddress(tx.from, expected)) errors.push("transaction from is not the expected signer");
       if (!isAddress(tx.to) || !sameAddress(tx.to, ADDR.POOL)) errors.push("transaction to is not the Aave Pool");
       if (!isHex(tx.data) || String(tx.data).toLowerCase() !== expectedBorrowData().toLowerCase()) errors.push("transaction data does not match the preserved borrow calldata");
       if (toBigInt(tx.value === undefined ? 0 : tx.value) !== 0n) errors.push("transaction value is not 0 wei");
       if (normalizeChainId(tx.chainId) !== CHAIN_ID) errors.push("transaction chainId is not 1");
+      if (!Array.isArray(tx.accessList) || tx.accessList.length !== 0) errors.push("transaction accessList must be an empty array");
+      var bounds = { nonce: [0n, 0xffffffffffffffffn], gas: [1n, 0xffffffffffffffffn],
+        maxFeePerGas: [0n, (1n << 256n) - 1n], maxPriorityFeePerGas: [0n, (1n << 256n) - 1n] };
       for (const key of ["nonce", "gas", "maxFeePerGas", "maxPriorityFeePerGas"]) {
         if (tx[key] === undefined || tx[key] === null || tx[key] === "") { errors.push("transaction " + key + " is missing"); continue; }
         var n = toBigInt(tx[key]);
-        if (n < 0n) errors.push("transaction " + key + " is negative");
+        if (n < bounds[key][0] || n > bounds[key][1]) errors.push("transaction " + key + " is out of range");
       }
       if (errors.length === 0 && toBigInt(tx.maxFeePerGas) < toBigInt(tx.maxPriorityFeePerGas)) errors.push("transaction maxFeePerGas is below maxPriorityFeePerGas");
     } catch (e) { errors.push(e && e.message ? e.message : String(e)); }
@@ -811,8 +858,9 @@
     if (normalizeChainId(info.chainId) !== CHAIN_ID) errors.push("wallet chain is not Ethereum Mainnet (chain 1)");
     return { ok: errors.length === 0, errors: errors };
   }
-  function validateWalletSignatureEvidence(rawHex, prep) {
+  function validateWalletSignatureEvidence(rawHex, prep, expectedSigner) {
     var errors = [];
+    var expected = expectedSigner || ADDR.OWNER;
     try {
       var raw = bytesFromHex(rawHex);
       if (raw.length < 1 || raw[0] !== 0x02) throw new Error("signed transaction is not EIP-2718 type 2");
@@ -821,37 +869,70 @@
       if (!dec.item.list) throw new Error("signed transaction payload is not an RLP list");
       var it = dec.item.list;
       if (it.length !== 12) throw new Error("signed transaction does not have 12 fields");
-      if (!it[8].list || it[8].list.length !== 0) throw new Error("access list is not empty");
-      var chainId = bytesToInt(it[0].bytes), nonce = bytesToInt(it[1].bytes);
-      var tip = bytesToInt(it[2].bytes), max = bytesToInt(it[3].bytes), gas = bytesToInt(it[4].bytes);
-      var to = "0x" + hexFromBytes(it[5].bytes).slice(2);
-      var value = bytesToInt(it[6].bytes);
-      var data = hexFromBytes(it[7].bytes);
-      var parity = bytesToInt(it[9].bytes), r = bytesToInt(it[10].bytes), s = bytesToInt(it[11].bytes);
+      function byteItem(item, name) {
+        if (!item || !item.bytes || item.list) throw new Error("signed transaction " + name + " is not a byte string");
+        return item.bytes;
+      }
+      function canonicalInt(item, name) {
+        var b = byteItem(item, name);
+        if (b.length > 0 && b[0] === 0) throw new Error("signed transaction " + name + " has a leading zero byte");
+        return b;
+      }
+      if (!it[8] || !it[8].list || it[8].list.length !== 0) throw new Error("access list is not empty");
+      var bChain = canonicalInt(it[0], "chainId");
+      var bNonce = canonicalInt(it[1], "nonce");
+      var bTip = canonicalInt(it[2], "maxPriorityFeePerGas");
+      var bMax = canonicalInt(it[3], "maxFeePerGas");
+      var bGas = canonicalInt(it[4], "gasLimit");
+      var bTo = byteItem(it[5], "to");
+      var bValue = canonicalInt(it[6], "value");
+      var bData = byteItem(it[7], "data");
+      var bParity = canonicalInt(it[9], "parity");
+      var bR = canonicalInt(it[10], "r");
+      var bS = canonicalInt(it[11], "s");
+      if (bTo.length !== 20) throw new Error("signed target is not 20 bytes");
+      var chainId = bytesToInt(bChain), nonce = bytesToInt(bNonce);
+      var tip = bytesToInt(bTip), max = bytesToInt(bMax), gas = bytesToInt(bGas);
+      var to = "0x" + hexFromBytes(bTo).slice(2);
+      var value = bytesToInt(bValue);
+      var data = hexFromBytes(bData);
+      var parity = bytesToInt(bParity), r = bytesToInt(bR), s = bytesToInt(bS);
+      var maxU64 = 0xffffffffffffffffn, maxU256 = (1n << 256n) - 1n;
       if (chainId !== BigInt(CHAIN_ID)) errors.push("signed chain id is not 1");
+      if (nonce > maxU64) errors.push("signed nonce is out of range");
+      if (gas <= 0n || gas > maxU64) errors.push("signed gas limit is out of range");
+      if (tip > maxU256) errors.push("signed max priority fee is out of range");
+      if (max > maxU256) errors.push("signed max fee is out of range");
+      if (max < tip) errors.push("signed max fee is below the max priority fee");
       if (prep && nonce !== toBigInt(prep.nonce)) errors.push("signed nonce does not match the prepared nonce");
       if (prep && tip !== toBigInt(prep.maxPriorityFeePerGas)) errors.push("signed max priority fee does not match");
       if (prep && max !== toBigInt(prep.maxFeePerGas)) errors.push("signed max fee does not match");
-      if (prep && gas !== toBigInt(prep.gasLimit)) errors.push("signed gas limit does not match");
+      var prepGas = prep && prep.gasLimit !== undefined ? prep.gasLimit : (prep ? prep.gas : undefined);
+      if (prep && gas !== toBigInt(prepGas)) errors.push("signed gas limit does not match");
       if (!isAddress(to) || !sameAddress(to, ADDR.POOL)) errors.push("signed target is not the Aave Pool");
       if (value !== 0n) errors.push("signed value is not 0 wei");
       if (data.toLowerCase() !== expectedBorrowData().toLowerCase()) errors.push("signed calldata does not match the preserved calldata");
-      if (it[10].bytes.length !== 32 || it[11].bytes.length !== 32) errors.push("signature r/s is not 32 bytes");
+      if (bR.length < 1 || bR.length > 32) errors.push("signature r is not 1 to 32 bytes");
+      if (bS.length < 1 || bS.length > 32) errors.push("signature s is not 1 to 32 bytes");
+      if (r < 1n || r >= SECP_N) errors.push("signature r is out of range");
+      if (s < 1n || s >= SECP_N) errors.push("signature s is out of range");
+      if (s > SECP_HALF_N) errors.push("signature s is not low-S");
       if (parity !== 0n && parity !== 1n) errors.push("signature parity is not 0 or 1");
       var unsigned = rlpList([
-        rlpBytes(it[0].bytes), rlpBytes(it[1].bytes), rlpBytes(it[2].bytes), rlpBytes(it[3].bytes),
-        rlpBytes(it[4].bytes), rlpBytes(it[5].bytes), rlpBytes(it[6].bytes), rlpBytes(it[7].bytes),
+        rlpBytes(bChain), rlpBytes(bNonce), rlpBytes(bTip), rlpBytes(bMax),
+        rlpBytes(bGas), rlpBytes(bTo), rlpBytes(bValue), rlpBytes(bData),
         rlpList([])
       ]);
       var sighash = keccak256Bytes([0x02].concat(unsigned));
       var from = recoverFromSignature(sighash, parity, r, s);
-      if (!sameAddress(from, ADDR.OWNER)) errors.push("recovered signer is not the Owner wallet");
+      if (!sameAddress(from, expected)) errors.push("recovered signer is not the expected signer");
+      if (prep && isAddress(prep.from) && !sameAddress(from, prep.from)) errors.push("recovered signer does not match the prepared sender");
       var txHash = "0x" + keccak256Bytes(raw);
       if (errors.length) return { ok: false, errors: errors, transactionHash: txHash, from: from };
       return {
         ok: true, errors: [], transactionHash: txHash, from: from,
-        fields: { chainId: CHAIN_ID, nonce: nonce.toString(), gasLimit: gas.toString(), maxFeePerGas: max.toString(), maxPriorityFeePerGas: tip.toString(), to: to, value: "0", dataLength: stripHex(data).length / 2, accessList: 0 },
-        signature: { parity: parity.toString(), rBytes: it[10].bytes.length, sBytes: it[11].bytes.length }
+        fields: { chainId: CHAIN_ID, nonce: nonce.toString(), gasLimit: gas.toString(), maxFeePerGas: max.toString(), maxPriorityFeePerGas: tip.toString(), to: to, value: "0", dataLength: bData.length, accessList: 0 },
+        signature: { parity: parity.toString(), rBytes: bR.length, sBytes: bS.length }
       };
     } catch (e) {
       return { ok: false, errors: [e && e.message ? e.message : String(e)] };
@@ -872,6 +953,7 @@
     WALLET_METHODS_USED: WALLET_METHODS_USED,
     SEND_METHODS: SEND_METHODS,
     keccak256: keccak256,
+    keccak256Bytes: keccak256Bytes,
     selector: selector,
     isAddress: isAddress,
     sameAddress: sameAddress,
