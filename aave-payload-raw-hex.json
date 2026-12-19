@@ -33,5 +33,14 @@
     "blockHash": "0xfa054490aaff28d68c096d5f30b676fb8ef1e98ca231e026cf49cdeafd2c4e5b",
     "blockTime": "2026-12-19T21:24:11.000Z"
   },
+  "upfrontCost": {
+    "worstCaseWei": "7312108260000000",
+    "worstCaseEth": "0.00731210826",
+    "ownerBalanceWei": "193226908279146",
+    "ownerBalanceEth": "0.000193226908279146",
+    "ownerBalanceAtBlock": 26666904,
+    "covered": false,
+    "note": "gasLimit 60,000,000 × maxFeePerGas 121,868,471 wei = 0.00731210826 ETH, above the Owner wallet's 0.000193 ETH: a broadcast of this exact payload would be rejected for insufficient funds unless the wallet is topped up or a real eth_estimateGas answers (it reverts today). Signing is unaffected — nothing is sent."
+  },
   "note": "The unsigned EIP-2718 type-2 transaction RLP the wallet's eth_signTransaction signature covers, and the keccak256 of 0x02 || RLP (the signing hash). The sign page computes it with EWBSigningOnly.unsignedType2Raw(prepared); the signed return is verified by validateWalletSignatureEvidence against the same digest. No signed bytes, no transaction hash and no broadcast are included. Nothing was sent; a wallet signature is not a borrow, and the 5,000 USDC would go to the caller, the Owner wallet, only if the borrow executes."
 }

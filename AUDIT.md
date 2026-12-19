@@ -1,0 +1,59 @@
+# Audit — Position Desk, sign page and the 5,000 USDC payload
+
+2026-12-19. Read-only audit of the pages this repository builds. Nothing was
+signed, sent or broadcast; every check below is a read of the live pages or of
+the repository's own modules, at the blocks named.
+
+## Verified live
+
+- **Sign page prepare**: PREPARED at block `26667082` — nonce 685, gas limit
+  60,000,000 (block gasLimit; `eth_estimateGas` reverted), base fee 60,933,293
+  wei, priority fee 1,885 wei, max fee 121,868,471 wei; USDC 6 / WETH 18
+  decimals read; Pool, USDC, USDC variable debt and aEthWETH have code.
+- **Unsigned raw hex rebuilt from the page's own module** (`EWBSigningOnly.unsignedType2Raw`):
+  the rebuilt `rawHex` and `signingHash` equal the file's exactly — 209 bytes,
+  `0x02 || RLP`, signing hash `0x0ee5e28888c5ec6a08d2098f1ca7e725c0b31fa1284b3159a8f9cfb7f1927fd0`.
+- **Calldata**: `decodeBorrow` gives asset USDC, amount `5000000000` (5,000
+  USDC), mode 2 (variable), referral 0, onBehalfOf the Owner wallet — the same
+  bytes as the sign page's `DATA`.
+- **5,000 USDC readiness run** at block `26667046`: `eth_estimateGas`
+  Unavailable (execution reverted, node head), projected health factor 0;
+  gates 1 PASS, 2 OPEN, 3 FAIL, 4 PASS, 5 FAIL, 6 FAIL, 7 OPEN; verdict NOT
+  READY — 3 failed, 2 open.
+- **Tests**: the repository's `test` job (Node, `signing-only.test.cjs` and
+  `readiness.test.cjs`, including the new unsigned raw hex test) passed in CI
+  on the commits named below; the Workers build passed.
+
+## Bugs found and fixed
+
+| # | Where | What was wrong | Fix |
+| --- | --- | --- | --- |
+| B-1 | `sign.html` | `ADDR` had no `WETH`, so the WETH `decimals()` `eth_call` went out without `to`; the node answered "stack underflow (0 <=> 1)" and Prepare was always NOT PREPARED | WETH address added; a failed decimals read is now named in the error | `31f08d3` |
+| B-2 | `sign.html` | the Gate 6 row said OPEN; with the 5,000 USDC simulation it is FAIL (projected health factor 0) | the row now states both and that signing does not change it | `aave-payload-raw-hex` commit |
+| B-3 | `aave-payload.json` | the preparation block/values were the earlier 26667044 read and there was no pointer to the raw hex | updated to the block 26667082 read, with the unsigned raw hex and signing hash recorded | same commit |
+
+## Open findings
+
+| # | Severity | Finding |
+| --- | --- | --- |
+| O-1 | Medium | **Upfront gas cost exceeds the wallet.** 60,000,000 × 121,868,471 wei = 0.00731210826 ETH, while the Owner wallet holds 0.000193226908279146 ETH (block 26666904). A broadcast of this exact payload would be rejected for insufficient funds unless the wallet is topped up or a real `eth_estimateGas` answers (it reverts today). Signing is unaffected. |
+| O-2 | Low | Two copies of `signing-only.js` exist — the root copy (with `unsignedType2Raw`, the type-2 builder and signature verification) and `stack-panel/signing-only.js` (shorter, no `unsignedType2Raw`). They have drifted. |
+| O-3 | Low | The sign page withholds the raw signed bytes; the stack panel's signing cell shows `st.raw`. The two pages describe raw signed bytes differently. |
+| O-4 | Info | Separate pinned blocks: preparation at 26667082, readiness at 26667046. They are printed as separate reads, not one snapshot. |
+
+## Where the USDC lands
+
+Aave V3 `Pool.borrow` transfers the borrowed asset to `msg.sender`. The
+payload's `from` (caller) and `onBehalfOf` are both the Owner wallet
+`0xc82A…46cf`, so the 5,000 USDC would go straight to the Owner wallet. It
+would revert today: eligible collateral reads 0 (Gate 3 FAIL) and available
+borrow reads 0 (Gate 5 FAIL), and `eth_estimateGas` reverts — signing is a
+signature test, not a drawdown.
+
+## The stop-send raw hex
+
+`aave-payload-raw-hex.json`: the unsigned EIP-2718 type-2 transaction
+(`rawHex`, 209 bytes), its signing hash, the decoded fields, the prepared
+reads and the upfront cost. No signed bytes, no transaction hash and no
+broadcast are included; no send method (`eth_sendTransaction`,
+`eth_sendRawTransaction`, `wallet_sendCalls`) is called by the module.
