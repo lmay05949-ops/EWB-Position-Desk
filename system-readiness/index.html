@@ -1,0 +1,738 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EWB system readiness · read-only</title>
+<style>
+  :root { color-scheme: dark; --bg:#0b0d10; --panel:#12161b; --panel2:#171c22; --line:#232b34;
+          --text:#e6edf3; --muted:#93a1af; --ok:#7ee0a1; --unv:#f0b969; --bad:#ef7b7b; --acc:#7cb7ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+         font:14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  header, main { max-width:1200px; margin:0 auto; padding:16px; }
+  header { border-bottom:1px solid var(--line); }
+  h1 { font-size:20px; margin:0 0 4px; }
+  h2 { font-size:16px; margin:0 0 6px; }
+  h3 { font-size:14px; margin:14px 0 4px; }
+  .muted { color:var(--muted); }
+  .mono, code, td.addr { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12.5px; }
+  .bar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:12px 0 6px; }
+  button { background:var(--acc); color:#08121e; border:0; border-radius:8px; padding:9px 14px; font-weight:650; cursor:pointer; }
+  button:disabled { opacity:.55; cursor:default; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; border:1px solid var(--line);
+          background:var(--panel2); font-size:12px; }
+  .pill.ok { color:var(--ok); } .pill.unv { color:var(--unv); } .pill.bad { color:var(--bad); }
+  section.card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; margin:14px 0; }
+  table { width:100%; border-collapse:collapse; margin-top:8px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; font-weight:600; }
+  .scroll { max-height:520px; overflow:auto; border:1px solid var(--line); border-radius:8px; margin-top:8px; }
+  .ok { color:var(--ok); } .unv { color:var(--unv); } .bad { color:var(--bad); }
+  .note { font-size:12.5px; color:var(--muted); margin:6px 0 0; }
+  .verdict { font-size:22px; font-weight:700; letter-spacing:.02em; }
+  .kv { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px,1fr)); gap:8px; margin-top:10px; }
+  .kv div { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px 10px; }
+  .kv b { display:block; font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); }
+  .kv span { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px; word-break:break-all; }
+</style>
+</head>
+<body>
+<header>
+  <h1>EWB system readiness</h1>
+  <p class="muted" style="margin:0">
+    A read-only audit of every connected component and every gate at one pinned Ethereum Mainnet block:
+    wiring, delegatee and accounts, tokens and balances, valuations, the Aave reserve, and the draw gates.
+    No wallet, no approval, no signature, no transaction.
+  </p>
+  <div class="bar">
+    <button id="run" type="button">Read Mainnet</button>
+    <span class="pill" id="chain-pill">Chain: not read</span>
+    <span class="pill" id="pin-pill">Block: not pinned</span>
+    <span class="pill" id="time-pill">Block time: not read</span>
+    <span class="pill" id="sel-pill">Selector self-test: not run</span>
+  </div>
+  <p class="note" id="rpc-note">RPC: not read</p>
+  <p class="verdict" id="verdict">Verdict: not read</p>
+  <p class="note" id="status">Press Read Mainnet to read every component and gate at one pinned block.</p>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Gate verdict</h2>
+    <p class="note">
+      Each gate is decided only from a read at the pinned block. A read that did not answer leaves its
+      gate <span class="unv">OPEN</span>, never FAIL and never PASS; a gate fails only on a read value
+      that answered and is zero or short. Gate 2 (a person's confirmation) has no read here and stays
+      open. Gate 7 is decided by the simulation below: <code>eth_estimateGas</code> for the draw from
+      the selected caller to the Pool for <code>onBehalfOf</code>, and the health factor the pinned
+      block's reads project after that draw — a simulation that fails or is refused prints Unavailable
+      and leaves the gate open, never a pass.
+    </p>
+    <div class="bar">
+      <label for="onbehalf">Debt lands on (onBehalfOf)</label>
+      <select id="onbehalf">
+        <option value="Owner wallet">Owner wallet · 0xc82A…46cf</option>
+        <option value="Minting-rights vault">Minting-rights vault · 0x2E4C…2738D</option>
+        <option value="Delta vault">Delta vault · 0x173e…C12D</option>
+      </select>
+      <label for="caller">USDC paid to (caller)</label>
+      <select id="caller">
+        <option value="Owner wallet">Owner wallet · 0xc82A…46cf</option>
+        <option value="Minting-rights vault">Minting-rights vault · 0x2E4C…2738D</option>
+        <option value="Delta vault">Delta vault · 0x173e…C12D</option>
+      </select>
+    </div>
+    <div id="gate-wrap"><p class="note">Not read yet.</p></div>
+    <div class="bar">
+      <label for="sim-usdc">USDC amount to simulate drawing</label>
+      <input id="sim-usdc" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off" spellcheck="false">
+      <button id="sim-run" type="button" disabled>Simulate gate 7</button>
+    </div>
+    <div id="sim-wrap"><p class="note">Gate 7 has no simulation yet: read Mainnet, enter a USDC amount, then press Simulate gate 7.</p></div>
+  </section>
+
+  <section class="card">
+    <h2>1. Wiring and pointers</h2>
+    <p class="note">Every pointer compared with the address the record names, as read: no pointer is assumed.</p>
+    <div class="kv" id="wire-kv"></div>
+    <div id="wire-wrap"><p class="note">Not read yet.</p></div>
+  </section>
+
+  <section class="card">
+    <h2>2. Accounts, collateral, debt and delegation</h2>
+    <p class="note">
+      The owner wallet and the candidate delegatees, each read for Aave account data, aWETH and debt balances,
+      and USDC credit delegation (<code>borrowAllowance(from, to)</code> on the USDC variable debt token).
+    </p>
+    <div id="acct-wrap"><p class="note">Not read yet.</p></div>
+  </section>
+
+  <section class="card">
+    <h2>3. Tokens and valuations</h2>
+    <p class="note">
+      Token addresses, balances and the oracle's floor and prices as read. A valuation is not a balance, and
+      neither is an Aave collateral value: the three are kept apart.
+    </p>
+    <div id="tok-wrap"><p class="note">Not read yet.</p></div>
+  </section>
+
+  <section class="card">
+    <h2>4. Verification of every read</h2>
+    <p class="note">One row per source contract and call: block, read timestamp, how many answered and how many did not.</p>
+    <div class="kv" id="ver-kv"></div>
+    <div class="scroll" id="ver-wrap"><p class="note">Not read yet.</p></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  // The only external source: a public Ethereum Mainnet JSON-RPC (read-only, no key, no indexer).
+  // It can be overridden with ?rpc=https://… (https only); the page shows which endpoint it used.
+  var RPC = (function () {
+    var p = new URLSearchParams(location.search).get('rpc');
+    return p && /^https:\/\//i.test(p) ? p : 'https://ethereum-rpc.publicnode.com';
+  })();
+  var A = {
+    owner: '0xc82a59594560a3010f336ebe2e9cc4794dcd46cf',
+    mintVault: '0x2e4c26b33ae96823e1c37cdbcb28df0169a2738d',
+    whale: '0x7048fdfa11f70b7f4cd08ba5e8f7f299dcb07529',
+    clone: '0x7b9fe9a6965f6b4878821ee2bbee84c641639a08',
+    bridge: '0xb4145e014a8338531f136fe73ecfed0dd452ba57',
+    delta: '0x173ee583c3263fbe41ac08b25484e9798102c12d',
+    pool: '0x87870bca3f3fd6335c3f4ce8392d69350b4fa4e2',
+    dataProvider: '0x0a16f2fcc0d44fae41cc54e079281d84a363becd',
+    aaveOracle: '0x54586be62e3c3580375ae3723c145253060ca0c2',
+    oracle: '0x5a82a37899219f58cbd21d7f1873554eb5a21bee',
+    weth: '0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2',
+    usdc: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
+    aweth: '0x4d5f47fa6a74757f35c14fd3a6f8e3c9bc514e8',
+    usdcDebt: '0x72e95b8931767c79ba4eee721354d6e99a61d004',
+    wethDebt: '0xea51d7853eeffb32b6ee06b1c12e6dcca88be0ffe',
+    nft: '0x0c06d6a17eb208a9bc7bd698eb6f22379209e3a4'
+  };
+  var TARGET_USDC = 5000n * 1000000n;
+
+  // ── keccak-256 ────────────────────────────────────────────────────
+  var M = (1n << 64n) - 1n;
+  var RC = [0x0000000000000001n, 0x0000000000008082n, 0x800000000000808an, 0x8000000080008000n,
+    0x000000000000808bn, 0x0000000080000001n, 0x8000000080008081n, 0x8000000000008009n,
+    0x000000000000008an, 0x0000000000000088n, 0x0000000080008009n, 0x000000008000000an,
+    0x000000008000808bn, 0x800000000000008bn, 0x8000000000008089n, 0x8000000000008003n,
+    0x8000000000008002n, 0x8000000000000080n, 0x000000000000800an, 0x800000008000000an,
+    0x8000000080008081n, 0x8000000000008080n, 0x0000000080000001n, 0x8000000080008008n];
+  var RHO = [0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56, 14];
+  function rot(v, n) { if (n === 0) return v & M; var s = BigInt(n); return ((v << s) | (v >> (64n - s))) & M; }
+  function kf(Ast) {
+    var x, y, r, C, D, B, t;
+    for (r = 0; r < 24; r++) {
+      C = []; D = [];
+      for (x = 0; x < 5; x++) C[x] = Ast[x] ^ Ast[x + 5] ^ Ast[x + 10] ^ Ast[x + 15] ^ Ast[x + 20];
+      for (x = 0; x < 5; x++) D[x] = C[(x + 4) % 5] ^ rot(C[(x + 1) % 5], 1);
+      for (x = 0; x < 5; x++) for (y = 0; y < 5; y++) Ast[x + 5 * y] = (Ast[x + 5 * y] ^ D[x]) & M;
+      B = new Array(25);
+      for (x = 0; x < 5; x++) for (y = 0; y < 5; y++) B[y + 5 * ((2 * x + 3 * y) % 5)] = rot(Ast[x + 5 * y], RHO[x + 5 * y]);
+      for (x = 0; x < 5; x++) for (y = 0; y < 5; y++) {
+        t = B[((x + 1) % 5) + 5 * y];
+        Ast[x + 5 * y] = (B[x + 5 * y] ^ ((~t & M) & B[((x + 2) % 5) + 5 * y])) & M;
+      }
+      Ast[0] = (Ast[0] ^ RC[r]) & M;
+    }
+  }
+  function bytes(str) {
+    var o = [];
+    for (var i = 0; i < str.length; i++) {
+      var c = str.charCodeAt(i);
+      if (c < 0x80) o.push(c);
+      else if (c < 0x800) o.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+      else o.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    }
+    return o;
+  }
+  function keccak(str) {
+    var b = bytes(str), rate = 136, len = b.length;
+    var total = len + (rate - (len % rate));
+    var buf = new Uint8Array(total);
+    buf.set(b, 0); buf[len] = 0x01; buf[total - 1] |= 0x80;
+    var Ast = new Array(25); for (var i = 0; i < 25; i++) Ast[i] = 0n;
+    for (var off = 0; off < total; off += rate) {
+      for (var j = 0; j < rate; j++) Ast[j >> 3] = (Ast[j >> 3] ^ (BigInt(buf[off + j]) << BigInt(8 * (j & 7)))) & M;
+      kf(Ast);
+    }
+    var out = '';
+    for (var k = 0; k < 32; k++) {
+      var v = Number((Ast[k >> 3] >> BigInt(8 * (k & 7))) & 0xffn);
+      out += (v < 16 ? '0' : '') + v.toString(16);
+    }
+    return out;
+  }
+  function sel(sig) { return '0x' + keccak(sig).slice(0, 8); }
+  function selfTest() {
+    var c = [
+      ['keccak256("")', keccak(''), 'c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470'],
+      ['balanceOf(address)', sel('balanceOf(address)'), '0x70a08231'],
+      ['borrowAllowance(address,address)', sel('borrowAllowance(address,address)'), '0x6bd76d24'],
+      ['getUserAccountData(address)', sel('getUserAccountData(address)'), '0xbf92857c'],
+      ['approveDelegation(address,uint256)', sel('approveDelegation(address,uint256)'), '0xc04a8a10']
+    ];
+    var f = c.filter(function (x) { return x[1] !== x[2]; });
+    return { ok: f.length === 0, failed: f };
+  }
+
+  // ── encoding / decoding ───────────────────────────────────────────
+  function w(v, t) {
+    if (t === 'address') return String(v).toLowerCase().replace(/^0x/, '').padStart(64, '0');
+    return BigInt(v).toString(16).padStart(64, '0');
+  }
+  function enc(sig, args) {
+    var o = sel(sig).slice(2);
+    (args || []).forEach(function (a) { o += w(a.v, a.t || 'uint256'); });
+    return '0x' + o;
+  }
+  function st(h) { return String(h || '').replace(/^0x/, ''); }
+  function ws(h) { var s = st(h), o = []; for (var i = 0; i + 64 <= s.length; i += 64) o.push(s.slice(i, i + 64)); return o; }
+  function u(h) { var x = ws(h); if (!x.length) throw new Error('empty return data'); return BigInt('0x' + x[0]); }
+  function b(h) { return u(h) !== 0n; }
+  function addr(h) { var x = ws(h); if (!x.length) throw new Error('empty return data'); return ('0x' + x[0].slice(24)).toLowerCase(); }
+
+  var S = { block: null, at: null, reads: [], results: {}, sim: null };
+
+  function el(id) { return document.getElementById(id); }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function sh(a) { return a && a.length > 14 ? a.slice(0, 8) + '…' + a.slice(-4) : String(a); }
+  function ad(a) { return '<span class="addr" title="' + esc(a) + '">' + esc(sh(a)) + '</span>'; }
+  function unv(t) { return '<span class="unv">Unavailable' + (t ? ' · ' + esc(t) : '') + '</span>'; }
+  function utc(i) { return i ? i.replace('T', ' ').replace(/\.\d+Z$/, ' UTC') : '—'; }
+  function units(v, d) {
+    var s = v.toString(); var neg = s.charAt(0) === '-'; if (neg) s = s.slice(1);
+    s = s.padStart(d + 1, '0');
+    var whole = s.slice(0, s.length - d), frac = d ? s.slice(s.length - d).replace(/0+$/, '') : '';
+    return (neg ? '-' : '') + whole + (frac ? '.' + frac : '');
+  }
+  function rec(section, label, contract, call, args, ok, detail) {
+    S.reads.push({ section: section, label: label, contract: contract, call: call, args: args || '', block: S.block, at: S.at, ok: ok, detail: detail || '' });
+  }
+
+  var id = 0;
+  async function rpc(method, params) {
+    var res;
+    try {
+      res = await fetch(RPC, { method: 'POST', cache: 'no-store', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method: method, params: params }) });
+    } catch (e) { return { ok: false, error: 'RPC unreachable (' + (e && e.message ? e.message : 'fetch failed') + ')' }; }
+    if (!res.ok) return { ok: false, error: 'RPC HTTP ' + res.status };
+    var d; try { d = await res.json(); } catch (e) { return { ok: false, error: 'RPC did not answer JSON' }; }
+    if (d.error) return { ok: false, error: d.error.message || 'RPC error' };
+    return { ok: true, result: d.result };
+  }
+  function tag() { return '0x' + BigInt(S.block).toString(16); }
+
+  async function call(section, label, contract, sig, args, dec, argText) {
+    var at = argText || (args || []).map(function (a) { return String(a.v); }).join(', ');
+    if (!S.block) { rec(section, label, contract, sig, at, false, 'no pinned block'); return { ok: false, error: 'no pinned block' }; }
+    var r = await rpc('eth_call', [{ to: contract, data: enc(sig, args) }, tag()]);
+    if (!r.ok) { rec(section, label, contract, sig, at, false, r.error); return { ok: false, error: r.error }; }
+    try {
+      var v = dec(r.result);
+      rec(section, label, contract, sig, at, true, '');
+      return { ok: true, value: v };
+    } catch (e) {
+      var m = e && e.message ? e.message : 'decode failed';
+      rec(section, label, contract, sig, at, false, m);
+      return { ok: false, error: m };
+    }
+  }
+  function decAcct(h) {
+    var x = ws(h);
+    if (x.length < 6) throw new Error('short getUserAccountData return');
+    return { collateral: BigInt('0x' + x[0]), debt: BigInt('0x' + x[1]), available: BigInt('0x' + x[2]),
+      threshold: BigInt('0x' + x[3]), ltv: BigInt('0x' + x[4]), health: BigInt('0x' + x[5]) };
+  }
+  function decCfg(h) {
+    var x = ws(h);
+    if (x.length < 10) throw new Error('short getReserveConfigurationData return');
+    return { ltv: BigInt('0x' + x[1]), threshold: BigInt('0x' + x[2]),
+      usage: BigInt('0x' + x[5]) !== 0n, borrowing: BigInt('0x' + x[6]) !== 0n,
+      active: BigInt('0x' + x[8]) !== 0n, frozen: BigInt('0x' + x[9]) !== 0n };
+  }
+  function table(head, rows) {
+    return '<table><thead><tr>' + head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') +
+      '</tr></thead><tbody>' + rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + c + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
+  }
+  function kv(c, pairs) {
+    c.innerHTML = pairs.map(function (p) { return '<div><b>' + esc(p[0]) + '</b><span>' + p[1] + '</span></div>'; }).join('');
+  }
+
+  async function read() {
+    var button = el('run');
+    if (button.disabled) return;
+    button.disabled = true;
+    S.reads = []; S.results = {};
+    var t = selfTest();
+    el('sel-pill').textContent = 'Selector self-test: ' + (t.ok ? 'passed' : 'FAILED');
+    el('sel-pill').className = 'pill ' + (t.ok ? 'ok' : 'bad');
+    if (!t.ok) {
+      el('status').textContent = 'Self-test failed (' + t.failed.map(function (c) { return c[0]; }).join(', ') + '): refusing to read.';
+      button.disabled = false;
+      return;
+    }
+    S.at = new Date().toISOString();
+    el('status').textContent = 'Reading chain and block…';
+    var ch = await rpc('eth_chainId', []);
+    var bn = await rpc('eth_blockNumber', []);
+    if (!bn.ok) { el('pin-pill').textContent = 'Block: Unavailable'; button.disabled = false; return; }
+    S.block = parseInt(bn.result, 16);
+    var blk = await rpc('eth_getBlockByNumber', [tag(), false]);
+    S.blockTime = blk.ok && blk.result && blk.result.timestamp ? new Date(parseInt(blk.result.timestamp, 16) * 1000).toISOString() : null;
+    rec('Chain', 'eth_getBlockByNumber (block timestamp)', 'RPC', 'eth_getBlockByNumber', String(S.block), !!S.blockTime,
+      S.blockTime ? S.blockTime : (blk.ok ? 'no timestamp in the header' : blk.error));
+    el('time-pill').textContent = 'Block time: ' + (S.blockTime ? utc(S.blockTime) : 'Unavailable');
+    el('time-pill').className = 'pill ' + (S.blockTime ? 'ok' : 'unv');
+    el('rpc-note').textContent = 'RPC: ' + RPC + ' — external public endpoint, read-only, no key and no wallet; override with ?rpc=https://…' +
+      ' · local read time: ' + utc(S.at);
+    S.results.chainId = ch.ok ? parseInt(ch.result, 16) : null;
+    rec('Chain', 'eth_chainId', 'RPC', 'eth_chainId', '', ch.ok, ch.ok ? 'chain ' + S.results.chainId : ch.error);
+    rec('Chain', 'eth_blockNumber', 'RPC', 'eth_blockNumber', '', true, 'block ' + S.block);
+    el('chain-pill').textContent = 'Chain: ' + (ch.ok ? S.results.chainId : 'Unavailable');
+    el('chain-pill').className = 'pill ' + (ch.ok && S.results.chainId === 1 ? 'ok' : 'bad');
+    el('pin-pill').textContent = 'Block: ' + S.block;
+    el('pin-pill').className = 'pill ok';
+
+    // 1. wiring
+    el('status').textContent = 'Reading wiring…';
+    var W = S.results.wiring = {};
+    W.vaultBridge = await call('Wiring', 'creditBridge()', A.whale, 'creditBridge()', [], addr);
+    W.vaultOracle = await call('Wiring', 'oracle()', A.whale, 'oracle()', [], addr);
+    W.vaultNft = await call('Wiring', 'EWB_NFT_CONTRACT()', A.whale, 'EWB_NFT_CONTRACT()', [], addr);
+    W.vaultOwner = await call('Wiring', 'owner()', A.whale, 'owner()', [], addr);
+    W.bridgeVault = await call('Wiring', 'whaleVault()', A.bridge, 'whaleVault()', [], addr);
+    W.mintVaultBridge = await call('Wiring', 'creditBridge()', A.mintVault, 'creditBridge()', [], addr);
+    W.mintVaultWhale = await call('Wiring', 'whaleVault()', A.mintVault, 'whaleVault()', [], addr);
+    W.bridgeLtv = await call('Wiring', 'ltvBps()', A.bridge, 'ltvBps()', [], u);
+    W.bridgeBalance = await call('Wiring', 'bridgeBalance()', A.bridge, 'bridgeBalance()', [], u);
+    W.bridgeDeployed = await call('Wiring', 'totalBridgeDeployed()', A.bridge, 'totalBridgeDeployed()', [], u);
+    W.bridgePaused = await call('Wiring', 'paused()', A.bridge, 'paused()', [], b);
+    W.wethCfg = await call('Wiring', 'getReserveConfigurationData(WETH) · PoolDataProvider', A.dataProvider, 'getReserveConfigurationData(address)',
+      [{ t: 'address', v: A.weth }], decCfg, A.weth);
+    W.usdcCfg = await call('Wiring', 'getReserveConfigurationData(USDC) · PoolDataProvider', A.dataProvider, 'getReserveConfigurationData(address)',
+      [{ t: 'address', v: A.usdc }], decCfg, A.usdc);
+
+    // 2. accounts and delegation
+    el('status').textContent = 'Reading accounts, collateral, debt and delegation…';
+    var AC = S.results.accounts = {};
+    var accounts = [['Owner wallet', A.owner], ['Minting-rights vault', A.mintVault], ['Delta vault', A.delta]];
+    for (var i = 0; i < accounts.length; i++) {
+      var n = accounts[i][0], a = accounts[i][1];
+      var r = { address: a };
+      r.acct = await call('Accounts', 'getUserAccountData(' + n + ')', A.pool, 'getUserAccountData(address)', [{ t: 'address', v: a }], decAcct, a);
+      r.aweth = await call('Accounts', 'aEthWETH.balanceOf(' + n + ')', A.aweth, 'balanceOf(address)', [{ t: 'address', v: a }], u, a);
+      r.weth = await call('Accounts', 'WETH.balanceOf(' + n + ')', A.weth, 'balanceOf(address)', [{ t: 'address', v: a }], u, a);
+      r.usdc = await call('Accounts', 'USDC.balanceOf(' + n + ')', A.usdc, 'balanceOf(address)', [{ t: 'address', v: a }], u, a);
+      r.usdcDebt = await call('Accounts', 'USDC debt balanceOf(' + n + ')', A.usdcDebt, 'balanceOf(address)', [{ t: 'address', v: a }], u, a);
+      AC[n] = r;
+    }
+    var D = S.results.delegation = {};
+    var ACCOUNTS = [['Owner wallet', A.owner], ['Minting-rights vault', A.mintVault], ['Delta vault', A.delta]];
+    for (var p1 = 0; p1 < ACCOUNTS.length; p1++) {
+      for (var p2 = 0; p2 < ACCOUNTS.length; p2++) {
+        if (p1 === p2) continue; // the same account borrowing for itself needs no delegation
+        var key = ACCOUNTS[p1][0] + ' → ' + ACCOUNTS[p2][0];
+        D[key] = await call('Delegation', 'borrowAllowance(' + key + ')', A.usdcDebt,
+          'borrowAllowance(address,address)', [{ t: 'address', v: ACCOUNTS[p1][1] }, { t: 'address', v: ACCOUNTS[p2][1] }], u,
+          ACCOUNTS[p1][1] + ', ' + ACCOUNTS[p2][1]);
+      }
+    }
+
+    // 3. tokens and valuation
+    el('status').textContent = 'Reading tokens and valuation…';
+    var V = S.results.valuation = {};
+    V.floor = await call('Valuation', 'getFloorPriceETH()', A.oracle, 'getFloorPriceETH()', [], u);
+    V.ethUsd = await call('Valuation', 'getETHUSDPrice()', A.oracle, 'getETHUSDPrice()', [], u);
+    V.manual = await call('Valuation', 'manualFloorETH()', A.oracle, 'manualFloorETH()', [], u);
+    V.manualAt = await call('Valuation', 'manualFloorSetAt()', A.oracle, 'manualFloorSetAt()', [], u);
+    V.wethPrice = await call('Valuation', 'getAssetPrice(WETH)', A.aaveOracle, 'getAssetPrice(address)', [{ t: 'address', v: A.weth }], u, A.weth);
+    V.usdcPrice = await call('Valuation', 'getAssetPrice(USDC)', A.aaveOracle, 'getAssetPrice(address)', [{ t: 'address', v: A.usdc }], u, A.usdc);
+
+    render();
+    button.disabled = false;
+    el('sim-run').disabled = !S.block;
+  }
+
+  // ── Gate 7: a read-only simulation of the draw ────────────────────
+  // eth_estimateGas for the borrow calldata from the selected caller to the Aave
+  // Pool for onBehalfOf, and the health factor the pinned block's reads project
+  // after the draw. A simulation that fails or is refused is Unavailable and
+  // leaves the gate open, never a pass.
+  function usdcBase(text) {
+    var s = String(text || '').trim();
+    if (!/^\d+(\.\d{0,6})?$/.test(s)) return null;
+    var p = s.split('.');
+    var v = BigInt(p[0] + (p[1] || '').padEnd(6, '0'));
+    return v > 0n ? v : null;
+  }
+
+  async function simulateGate7() {
+    var button = el('sim-run');
+    if (button.disabled) return;
+    button.disabled = true;
+    S.sim = null;
+    if (!S.block || !S.results || !S.results.accounts) {
+      el('sim-wrap').innerHTML = '<p class="note unv">Read Mainnet first: the simulation needs the pinned block and its reads.</p>';
+      button.disabled = false;
+      return;
+    }
+    var amount = usdcBase(el('sim-usdc').value);
+    if (amount === null) {
+      el('sim-wrap').innerHTML = '<p class="note unv">Enter a USDC amount (up to 6 decimals, above zero) to simulate the draw.</p>';
+      button.disabled = false;
+      return;
+    }
+    var obName = el('onbehalf').value, callerName = el('caller').value;
+    var obAddr = null, callerAddr = null;
+    [['Owner wallet', A.owner], ['Minting-rights vault', A.mintVault], ['Delta vault', A.delta]].forEach(function (x) {
+      if (x[0] === obName) obAddr = x[1];
+      if (x[0] === callerName) callerAddr = x[1];
+    });
+    var data = enc('borrow(address,uint256,uint256,uint16,address)', [
+      { v: A.usdc, t: 'address' }, { v: amount, t: 'uint256' }, { v: 2n, t: 'uint256' },
+      { v: 0n, t: 'uint256' }, { v: obAddr, t: 'address' }]);
+    var at = new Date().toISOString();
+    var est = await rpc('eth_estimateGas', [{ from: callerAddr, to: A.pool, data: data }]);
+    var gas = null;
+    if (est.ok) {
+      try { gas = BigInt(est.result); } catch (e) { est = { ok: false, error: 'the estimate did not parse as a gas number' }; }
+    }
+    rec('Gate 7', 'eth_estimateGas · borrow(USDC, ' + amount.toString() + ' base units, 2, 0, ' + obName + ')',
+      A.pool, 'eth_estimateGas', 'from ' + callerName + ', onBehalfOf ' + obName + ', block ' + S.block,
+      est.ok, est.ok ? 'gas ' + est.result : est.error);
+
+    var acct = S.results.accounts[obName];
+    var usdcPrice = S.results.valuation && S.results.valuation.usdcPrice;
+    var hf;
+    if (acct && acct.acct && acct.acct.ok && usdcPrice && usdcPrice.ok) {
+      var drawnBase = (amount * usdcPrice.value) / 1000000n; // 6-decimal USDC → Aave base currency (8 decimals)
+      var newDebt = acct.acct.value.debt + drawnBase;
+      var cover = (acct.acct.value.collateral * acct.acct.value.threshold) / 10000n;
+      hf = newDebt > 0n
+        ? { ok: true, value: (cover * 1000000000000000000n) / newDebt }
+        : { ok: false, error: 'the projected debt is zero' };
+    } else {
+      hf = { ok: false, error: 'account data ' + (acct && acct.acct ? (acct.acct.ok ? 'read' : acct.acct.error) : 'not read') +
+        '; USDC price ' + (usdcPrice ? (usdcPrice.ok ? 'read' : usdcPrice.error) : 'not read') };
+    }
+
+    S.sim = {
+      amount: units(amount, 6), baseUnits: amount.toString(), ob: obName, caller: callerName,
+      estimate: est.ok ? { ok: true, value: gas } : { ok: false, error: est.error },
+      hf: hf, block: S.block, at: at
+    };
+    var rows = [
+      ['Amount (USDC)', esc(units(amount, 6)) + ' · ' + esc(amount.toString()) + ' base units', esc(String(S.block)), esc(utc(at)), ad(A.pool)],
+      ['eth_estimateGas · borrow(USDC, ' + esc(amount.toString()) + ', 2, 0, ' + esc(obName) + ') · from ' + esc(callerName),
+        gas !== null ? esc(gas.toString()) + ' gas' : unv(S.sim.estimate.error), esc(String(S.block)), esc(utc(at)), ad(A.pool)],
+      ['Projected health factor · ' + esc(obName) + ' after the draw', hf.ok ? esc(units(hf.value, 18)) : unv(hf.error),
+        esc(String(S.block)), esc(utc(at)), ad(A.pool)]
+    ];
+    el('sim-wrap').innerHTML =
+      '<p class="note">Read-only simulation: nothing is sent, signed or supplied. The estimate runs at the node\'s own head (eth_estimateGas takes no block tag); ' +
+      'the projected health factor uses the reads at block ' + esc(String(S.block)) +
+      '. Projected health factor = collateral × liquidation threshold / the debt after the draw, in Aave base currency at the pinned block\'s USDC price.</p>' +
+      table(['Item', 'Result', 'Block', 'Read at', 'Contract'], rows);
+    render();
+    button.disabled = false;
+  }
+
+  // ── gates ─────────────────────────────────────────────────────────
+  function gates() {
+    var g = [];
+    var R = S.results;
+    var ch = R.chainId;
+    var ob = el('onbehalf').value;
+    var caller = el('caller').value;
+
+    // 1 — the chain and the pinned block. A chain read that did not answer is open, not failed.
+    g.push({ n: 1, name: 'Connected account and Ethereum chain', need: 'chain id 1 and a pinned block',
+      got: S.block ? 'chain ' + (ch === null ? 'Unavailable' : ch) + ', block ' + S.block +
+        (S.blockTime ? ' (' + utc(S.blockTime) + ')' : '') : 'Unavailable',
+      state: (S.block && ch === 1) ? 'pass' : ((ch === null || !S.block) ? 'open' : 'fail') });
+
+    // 2 — a person's confirmation. There is no read for it.
+    g.push({ n: 2, name: 'User confirmation', need: 'a person confirms the delegatee, amount and deadline',
+      got: 'No read: a confirmation is not on chain', state: 'open' });
+
+    // 3 — collateral on the account the debt would land on (onBehalfOf). Unavailable is open; a read 0 fails.
+    var a3 = R.accounts && R.accounts[ob];
+    var s3 = 'open', t3 = 'Unavailable';
+    if (a3 && a3.acct && a3.acct.ok) {
+      var col = a3.acct.value.collateral;
+      s3 = col > 0n ? 'pass' : 'fail';
+      t3 = 'collateral ' + units(col, 8) + ' USD' + (col === 0n ? ' — a read zero' : '') +
+        (a3.aweth && a3.aweth.ok ? ' · aEthWETH ' + units(a3.aweth.value, 18) : ' · aEthWETH ' + unv(a3.aweth ? a3.aweth.error : 'not read'));
+    } else {
+      t3 = unv(a3 && a3.acct ? a3.acct.error : 'account data not read') + ' — the gate stays open, not failed';
+    }
+    g.push({ n: 3, name: 'Eligible collateral on the account named as onBehalfOf (' + ob + ')',
+      need: 'collateral > 0 on that account at the pinned block (a read; read 0 fails, unavailable stays open)',
+      got: t3, state: s3 });
+
+    // 4 — delegation. Only consulted when the caller differs from the account carrying the debt;
+    // the allowance must cover the whole 5,000 USDC target, and an unread allowance leaves the gate open.
+    var s4, t4;
+    if (caller === ob) {
+      s4 = 'pass';
+      t4 = 'the same account borrows for itself (' + ob + ') — Aave consults no delegation';
+    } else {
+      var pair = ob + ' → ' + caller;
+      var d4 = R.delegation && R.delegation[pair];
+      if (!d4 || !d4.ok) {
+        s4 = 'open';
+        t4 = pair + ': ' + unv(d4 ? d4.error : 'borrowAllowance not read') + ' — the gate stays open, not failed';
+      } else if (d4.value >= TARGET_USDC) {
+        s4 = 'pass';
+        t4 = pair + ': borrowAllowance ' + units(d4.value, 6) + ' USDC ≥ the 5,000 USDC target';
+      } else {
+        s4 = 'fail';
+        t4 = pair + ': borrowAllowance ' + units(d4.value, 6) + ' USDC' + (d4.value === 0n ? ' — a read zero' : '') +
+          ' is below the 5,000 USDC target';
+      }
+    }
+    g.push({ n: 4, name: 'Credit delegation covers the draw, where caller ≠ onBehalfOf',
+      need: 'borrowAllowance(onBehalfOf, caller) ≥ 5,000 USDC; not needed when the account borrows for itself',
+      got: t4, state: s4 });
+
+    // 5 — capacity, compared in one unit: the target converted into Aave's base currency (8 decimals)
+    // with AaveOracle's USDC price. An unread price or account leaves the gate open.
+    var s5 = 'open', t5 = 'Unavailable';
+    var usdcPrice = R.valuation && R.valuation.usdcPrice;
+    if (a3 && a3.acct && a3.acct.ok && usdcPrice && usdcPrice.ok) {
+      var targetBase = (TARGET_USDC * usdcPrice.value) / 1000000n; // 5,000 USDC (6 dec) × price (8 dec) / 1e6 = base units (8 dec)
+      var avail = a3.acct.value.available;
+      s5 = avail >= targetBase ? 'pass' : 'fail';
+      t5 = 'available ' + units(avail, 8) + ' USD base vs the target ' + units(targetBase, 8) + ' USD base (5,000 USDC at ' +
+        units(usdcPrice.value, 8) + ' USD)' + (avail === 0n ? ' — a read zero' : '');
+    } else {
+      t5 = 'account ' + (a3 && a3.acct && a3.acct.ok ? 'read' : unv(a3 && a3.acct ? a3.acct.error : 'not read')) +
+        ' · USDC price ' + (usdcPrice && usdcPrice.ok ? units(usdcPrice.value, 8) + ' USD' : unv(usdcPrice ? usdcPrice.error : 'not read')) +
+        ' — the gate stays open, not failed';
+    }
+    g.push({ n: 5, name: 'Requested amount within capacity (' + ob + ')',
+      need: 'available borrow in Aave base currency ≥ 5,000 USDC converted at the pinned block',
+      got: t5, state: s5 });
+
+    // 6 — health factor and reserve constraints. The draw is not simulated here, so this stays open.
+    var wcfg = R.wiring && R.wiring.wethCfg;
+    var hfTxt = unv(a3 && a3.acct ? a3.acct.error : 'health factor not read') + ' · draw not simulated';
+    if (a3 && a3.acct && a3.acct.ok) {
+      var hf = a3.acct.value.health;
+      hfTxt = 'health factor ' + (hf > (1n << 200n) ? '∞ (no debt)' : units(hf, 18));
+      hfTxt += wcfg && wcfg.ok
+        ? ' · WETH reserve LTV ' + wcfg.value.ltv + ' bps, threshold ' + wcfg.value.threshold +
+          ' bps, active ' + wcfg.value.active + ', frozen ' + wcfg.value.frozen
+        : ' · WETH reserve ' + unv(wcfg ? wcfg.error : 'not read');
+      hfTxt += ' · draw not simulated';
+    }
+    g.push({ n: 6, name: 'Health factor and reserve constraints', need: 'health factor above the 1.5 project floor and the reserve usable',
+      got: hfTxt, state: 'open' });
+
+    var s7 = 'open', t7 = 'Not simulated yet: read Mainnet, enter a USDC amount and press Simulate gate 7';
+    if (S.sim) {
+      var sim = S.sim;
+      var gasTxt = sim.estimate.ok ? 'eth_estimateGas ' + esc(String(sim.estimate.value)) + ' gas'
+        : 'eth_estimateGas ' + unv(sim.estimate.error);
+      var hfTxt = sim.hf.ok ? 'projected health factor ' + esc(units(sim.hf.value, 18))
+        : 'projected health factor ' + unv(sim.hf.error);
+      t7 = gasTxt + ' · ' + hfTxt + ' — ' + esc(sim.amount) + ' USDC from ' + esc(sim.caller) + ' on ' +
+        esc(sim.ob) + ' · block ' + esc(String(sim.block)) + ' · ' + esc(utc(sim.at)) + ' · Pool ' + ad(A.pool);
+      if (!sim.estimate.ok || !sim.hf.ok) s7 = 'open';
+      else s7 = sim.hf.value >= 1500000000000000000n ? 'pass' : 'fail';
+    }
+    g.push({ n: 7, name: 'Borrow simulation and gas estimate', need: 'eth_estimateGas with the draw, and a projected health factor',
+      got: t7, state: s7 });
+    return g;
+  }
+
+  function render() {
+    var G = gates();
+    var fails = G.filter(function (x) { return x.state === 'fail'; }).length;
+    var opens = G.filter(function (x) { return x.state === 'open'; }).length;
+    var verdict = fails ? 'NOT READY' : (opens ? 'INCOMPLETE' : 'READY');
+    el('verdict').textContent = 'Verdict: ' + verdict + ' — ' + fails + ' gate(s) failed, ' + opens + ' open';
+    el('verdict').className = 'verdict ' + (fails ? 'bad' : (opens ? 'unv' : 'ok'));
+
+    el('gate-wrap').innerHTML = table(['Gate', 'What it needs', 'Read at block ' + S.block, 'Status'],
+      G.map(function (x) {
+        var s = x.state === 'pass' ? '<span class="ok">PASS</span>' :
+                (x.state === 'fail' ? '<span class="bad">FAIL</span>' : '<span class="unv">OPEN</span>');
+        return [x.n + '. ' + esc(x.name), esc(x.need), x.got, s];
+      }));
+
+    var R = S.results, W = R.wiring || {};
+    function cmp(key, want) {
+      var r = W[key];
+      if (!r || !r.ok) return unv(r ? r.error : 'not read');
+      var ok = r.value === want;
+      return ad(r.value) + ' — ' + (ok ? '<span class="ok">matches the record</span>' : '<span class="bad">does not match the record ' + ad(want) + '</span>');
+    }
+    kv(el('wire-kv'), [
+      ['WhaleVault.creditBridge()', cmp('vaultBridge', A.bridge)],
+      ['Bridge.whaleVault()', cmp('bridgeVault', A.whale)],
+      ['WhaleVault.owner()', W.vaultOwner && W.vaultOwner.ok ? ad(W.vaultOwner.value) + (W.vaultOwner.value === A.owner ? ' — <span class="ok">the owner wallet</span>' : ' — <span class="bad">not the owner wallet</span>') : unv(W.vaultOwner ? W.vaultOwner.error : 'not read')],
+      ['WhaleVault.oracle()', W.vaultOracle && W.vaultOracle.ok ? ad(W.vaultOracle.value) : unv(W.vaultOracle ? W.vaultOracle.error : 'not read')],
+      ['WhaleVault.EWB_NFT_CONTRACT()', cmp('vaultNft', A.nft)],
+      ['Minting vault.whaleVault()', cmp('mintVaultWhale', A.whale)],
+      ['Bridge.ltvBps()', W.bridgeLtv && W.bridgeLtv.ok ? esc(W.bridgeLtv.value.toString()) + ' bps' : unv(W.bridgeLtv ? W.bridgeLtv.error : 'not read')],
+      ['Bridge.bridgeBalance()', W.bridgeBalance && W.bridgeBalance.ok ? esc(units(W.bridgeBalance.value, 18)) + ' ETH' : unv(W.bridgeBalance ? W.bridgeBalance.error : 'not read')],
+      ['Bridge.totalBridgeDeployed()', W.bridgeDeployed && W.bridgeDeployed.ok ? esc(units(W.bridgeDeployed.value, 18)) + ' ETH' : unv(W.bridgeDeployed ? W.bridgeDeployed.error : 'not read')],
+      ['Bridge.paused()', W.bridgePaused && W.bridgePaused.ok ? (W.bridgePaused.value ? 'true' : 'false') : unv(W.bridgePaused ? W.bridgePaused.error : 'not read')]
+    ]);
+    el('wire-wrap').innerHTML = table(['Reserve', 'LTV bps', 'Threshold bps', 'Usage as collateral', 'Borrowing', 'Active', 'Frozen'], [
+      [ad(A.weth), cfg(W.wethCfg, 'ltv'), cfg(W.wethCfg, 'threshold'), cfg(W.wethCfg, 'usage'), cfg(W.wethCfg, 'borrowing'), cfg(W.wethCfg, 'active'), cfg(W.wethCfg, 'frozen')],
+      [ad(A.usdc), cfg(W.usdcCfg, 'ltv'), cfg(W.usdcCfg, 'threshold'), cfg(W.usdcCfg, 'usage'), cfg(W.usdcCfg, 'borrowing'), cfg(W.usdcCfg, 'active'), cfg(W.usdcCfg, 'frozen')]
+    ]);
+
+    var rows = [];
+    ['Owner wallet', 'Minting-rights vault', 'Delta vault'].forEach(function (k) {
+      var a = R.accounts[k];
+      var ac = a.acct;
+      rows.push([
+        esc(k) + '<br>' + ad(a.address),
+        ac && ac.ok ? esc(units(ac.value.collateral, 8)) + ' USD' : unv(ac ? ac.error : 'not read'),
+        ac && ac.ok ? esc(units(ac.value.debt, 8)) + ' USD' : unv(ac ? ac.error : 'not read'),
+        ac && ac.ok ? esc(units(ac.value.available, 8)) + ' USD' : unv(ac ? ac.error : 'not read'),
+        ac && ac.ok ? (ac.value.health > (1n << 200n) ? '∞ (no debt)' : esc(units(ac.value.health, 18))) : unv(ac ? ac.error : 'not read'),
+        a.aweth.ok ? esc(units(a.aweth.value, 18)) : unv(a.aweth.error),
+        a.weth.ok ? esc(units(a.weth.value, 18)) : unv(a.weth.error),
+        a.usdc.ok ? esc(units(a.usdc.value, 6)) : unv(a.usdc.error),
+        a.usdcDebt.ok ? esc(units(a.usdcDebt.value, 6)) : unv(a.usdcDebt.error)
+      ]);
+    });
+    var drows = Object.keys(R.delegation).map(function (k) {
+      var d = R.delegation[k];
+      return [esc(k), d.ok ? esc(units(d.value, 6)) + ' USDC' + (d.value === 0n ? ' — <span class="bad">no delegation</span>' : '') : unv(d.error)];
+    });
+    el('acct-wrap').innerHTML =
+      table(['Account', 'Collateral (USD)', 'Debt (USD)', 'Available (USD)', 'Health factor', 'aEthWETH', 'WETH', 'USDC', 'USDC debt'], rows) +
+      '<h3>USDC credit delegation — borrowAllowance(from, to) on ' + ad(A.usdcDebt) + '</h3>' +
+      table(['Pair', 'Allowance'], drows);
+
+    var V = R.valuation;
+    el('tok-wrap').innerHTML = kvTable([
+      ['WETH', ad(A.weth)],
+      ['USDC', ad(A.usdc)],
+      ['aEthWETH', ad(A.aweth)],
+      ['USDC variable debt', ad(A.usdcDebt)],
+      ['WETH variable debt', ad(A.wethDebt)],
+      ['Aave v3 Pool', ad(A.pool)],
+      ['AaveOracle', ad(A.aaveOracle)],
+      ['EWB oracle', ad(A.oracle)],
+      ['EWB NFT', ad(A.nft)]
+    ]) + table(['Valuation read', 'Value', 'Note'], [
+      ['getFloorPriceETH()', V.floor.ok ? esc(units(V.floor.value, 18)) + ' ETH' : unv(V.floor.error), 'the EWB oracle floor; an ask, not a bid'],
+      ['getETHUSDPrice()', V.ethUsd.ok ? esc(units(V.ethUsd.value, 18)) + ' USD' : unv(V.ethUsd.error), 'the price the project oracle reports'],
+      ['manualFloorETH()', V.manual.ok ? esc(units(V.manual.value, 18)) + ' ETH' : unv(V.manual.error), 'the manual floor constant'],
+      ['manualFloorSetAt()', V.manualAt.ok ? esc(V.manualAt.value.toString()) : unv(V.manualAt.error), 'unix time; compare with the block timestamp separately'],
+      ['AaveOracle.getAssetPrice(WETH)', V.wethPrice.ok ? esc(units(V.wethPrice.value, 8)) + ' USD' : unv(V.wethPrice.error), 'Aave base currency, 8 decimals'],
+      ['AaveOracle.getAssetPrice(USDC)', V.usdcPrice.ok ? esc(units(V.usdcPrice.value, 8)) + ' USD' : unv(V.usdcPrice.error), 'Aave base currency, 8 decimals']
+    ]);
+
+    var okN = S.reads.filter(function (r) { return r.ok; }).length;
+    var badN = S.reads.filter(function (r) { return !r.ok; }).length;
+    kv(el('ver-kv'), [
+      ['Chain', esc('Ethereum Mainnet (chain ' + (R.chainId === null ? 'Unavailable' : R.chainId) + ')')],
+      ['Pinned block', S.block ? esc(String(S.block)) : unv('none')],
+      ['Block timestamp', S.blockTime ? esc(utc(S.blockTime)) : unv('not read')],
+      ['Local read timestamp', esc(utc(S.at))],
+      ['RPC source', esc(RPC)],
+      ['Reads answered', '<span class="ok">' + okN + '</span>'],
+      ['Reads unavailable', badN ? '<span class="unv">' + badN + '</span>' : '0'],
+      ['Gates', '<span class="bad">' + fails + ' fail</span> · <span class="unv">' + opens + ' open</span> · <span class="ok">' + (G.length - fails - opens) + ' pass</span>']
+    ]);
+    var groups = {}, order = [];
+    S.reads.forEach(function (r) {
+      var k = r.section + '|' + r.label + '|' + r.contract + '|' + r.call;
+      if (!groups[k]) { groups[k] = { r: r, ok: 0, bad: 0, err: '' }; order.push(k); }
+      if (r.ok) groups[k].ok++; else { groups[k].bad++; if (!groups[k].err) groups[k].err = r.detail; }
+    });
+    var vrows = order.map(function (k) {
+      var g = groups[k], r = g.r;
+      var stt = g.bad === 0 ? '<span class="ok">read ×' + g.ok + '</span>'
+        : (g.ok === 0 ? unv(g.err) : '<span class="unv">' + g.bad + ' of ' + (g.ok + g.bad) + ' unavailable · ' + esc(g.err) + '</span>');
+      return [esc(r.section), esc(r.label), ad(r.contract), '<span class="mono">' + esc(r.call) + '</span>' +
+        (r.args ? '<br><span class="muted mono">' + esc(r.args) + '</span>' : ''),
+        esc(r.block ? String(r.block) : '—'), esc(utc(r.at)), stt];
+    });
+    el('ver-wrap').innerHTML = table(['Section', 'Value', 'Source contract', 'Call', 'Block', 'Read at', 'Status'], vrows);
+  }
+
+  function cfg(r, k) {
+    if (!r || !r.ok) return unv(r ? r.error : 'not read');
+    return esc(String(r.value[k]));
+  }
+  function kvTable(pairs) {
+    return '<div class="kv">' + pairs.map(function (p) { return '<div><b>' + esc(p[0]) + '</b><span>' + p[1] + '</span></div>'; }).join('') + '</div>';
+  }
+
+  ['onbehalf', 'caller'].forEach(function (id) {
+    el(id).addEventListener('change', function () { S.sim = null; if (S.block) render(); });
+  });
+  el('sim-run').addEventListener('click', function () {
+    simulateGate7().catch(function (e) {
+      el('sim-wrap').innerHTML = '<p class="note unv">The simulation stopped: ' + esc(e && e.message ? e.message : String(e)) + '</p>';
+      el('sim-run').disabled = false;
+    });
+  });
+
+  el('run').addEventListener('click', function () {
+    read().catch(function (e) {
+      el('status').textContent = 'Stopped: ' + (e && e.message ? e.message : String(e));
+      el('run').disabled = false;
+    });
+  });
+  var t = selfTest();
+  el('sel-pill').textContent = 'Selector self-test: ' + (t.ok ? 'passed' : 'FAILED');
+  el('sel-pill').className = 'pill ' + (t.ok ? 'ok' : 'bad');
+})();
+</script>
+</body>
+</html>
