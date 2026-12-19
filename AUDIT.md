@@ -31,6 +31,7 @@ the repository's own modules, at the blocks named.
 | B-1 | `sign.html` | `ADDR` had no `WETH`, so the WETH `decimals()` `eth_call` went out without `to`; the node answered "stack underflow (0 <=> 1)" and Prepare was always NOT PREPARED | WETH address added; a failed decimals read is now named in the error | `31f08d3` |
 | B-2 | `sign.html` | the Gate 6 row said OPEN; with the 5,000 USDC simulation it is FAIL (projected health factor 0) | the row now states both and that signing does not change it | `2b124af` |
 | B-3 | `aave-sign-payload.json` | the preparation block/values were the earlier 26667044 read and there was no pointer to the raw hex | consolidated into one sign payload at the block 26667082 read, with the unsigned raw hex and signing hash recorded | same commit |
+| B-4 | `sign.html` | the heading rendered "AAave dapp · Ballet sign" (the `A` mark plus "Aave") | now "Aave dapp · Ballet sign" | `a7fe1eb` |
 
 ## Open findings
 

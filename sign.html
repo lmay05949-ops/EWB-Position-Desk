@@ -42,7 +42,7 @@
 </head>
 <body>
 <div class="wrap">
-<h1><span class="mark">A</span>Aave dapp · Ballet sign</h1>
+<h1><span class="mark">A</span>ave dapp · Ballet sign</h1>
 <p class="muted">Ethereum Mainnet · chain 1 · 5,000 USDC borrow payload. <strong>One contract — the Aave Pool — and one call: borrow(USDC, 5000, 2, 0, Owner wallet); nothing else is signed, and no approval or delegation is presented.</strong> No broadcast. Nonce, gas limit and EIP-1559 fees are read from the read-only Mainnet RPC shown below; no value is invented. Wallet interaction is only <code>eth_accounts</code>, <code>eth_requestAccounts</code>, <code>eth_chainId</code> and <code>eth_signTransaction</code>. No <code>eth_sendTransaction</code>, <code>eth_sendRawTransaction</code>, <code>wallet_sendCalls</code>, relayer or bundler is called. Raw signed bytes are never displayed, logged, put in the URL or sent to a third party.</p>
 
 <div class="notice warn"><strong>Gate findings unchanged:</strong> Gate 3 FAIL (Owner wallet eligible Aave collateral 0), Gate 5 FAIL (available borrow 0), Gate 6 FAIL with the 5,000 USDC simulation (projected health factor 0; OPEN without a draw), Gate 7 OPEN (estimate reverted), F-12–F-14 unchanged. Signing is a signature test, not a live drawdown.</div>
