@@ -1,13 +1,33 @@
 {
   "schema": "ewb-aave-signing-payload/v1",
   "createdAt": "2026-12-19",
-  "status": "SIGNED — NOT BROADCAST",
-  "signed": true,
-  "signedAt": "2026-12-19",
-  "signedEvidence": "Operator-reported (stated): \"Okay signed\". The raw signed transaction and the signature type were not supplied to this repository, so they are not recorded here.",
+  "status": "NOT PREPARED",
+  "preparation": {
+    "state": "NOT PREPARED",
+    "failedRpc": "eth_estimateGas",
+    "error": "RPC eth_estimateGas error: execution reverted",
+    "effect": "The gas limit field is incomplete. No gas limit is substituted; signing stays locked and Gate 7 remains OPEN.",
+    "checkedAt": "2026-12-19"
+  },
+  "signed": false,
   "broadcast": false,
   "executed": false,
   "transactionHash": null,
+  "operatorReported": {
+    "statement": "Okay signed",
+    "date": "2026-12-19",
+    "label": "operator-reported; not verifiable wallet signing evidence",
+    "verified": false,
+    "note": "No raw signed transaction or recovered signer was obtained for this record, so the JSON status remains NOT PREPARED. A SIGNED status requires a locally verified wallet signature of the exact prepared transaction."
+  },
+  "signingEvidence": {
+    "required": "A raw EIP-2718 type-2 signed transaction returned by the wallet, RLP-decoded and verified to match chain 1, Owner sender, Aave Pool target, preserved calldata, nonce, gas limit and fee fields; sender recovered from the signature must be the Owner wallet.",
+    "received": null,
+    "rawSignedBytesStored": false,
+    "rawSignedBytesDisplayed": false,
+    "statusAfterVerification": "SIGNED — NOT BROADCAST",
+    "transactionHash": null
+  },
   "network": {
     "name": "Ethereum Mainnet",
     "chainId": 1,

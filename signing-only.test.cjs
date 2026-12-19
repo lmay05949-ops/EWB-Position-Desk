@@ -205,3 +205,106 @@ test("10. no mocked signature claims live readiness; unsupported wallet is NOT S
   assert.equal(rejectedRes.status, mod.STATUS.PREPARED);
   assert.equal(rejectedRes.raw, null);
 });
+
+const PREP = Object.freeze({
+  chainId: 1,
+  from: OWNER,
+  to: POOL,
+  value: "0x0",
+  data: mod.expectedBorrowData(),
+  nonce: "12",
+  gasLimit: "210000",
+  baseFeePerGas: "1000000000",
+  maxPriorityFeePerGas: "1000000000",
+  maxFeePerGas: "3000000000",
+  blockNumber: 26664491,
+  blockHash: "0x" + "ab".repeat(32),
+  blockTime: "2026-12-19T13:00:00.000Z",
+  blockGasLimit: "30000000",
+  gasSource: "eth_estimateGas",
+  feeSource: "eth_maxPriorityFeePerGas",
+  rpc: "https://ethereum-rpc.publicnode.com",
+  preparedAt: "2026-12-19T13:00:01.000Z"
+});
+
+test("11. complete transaction preparation includes validated nonce, gas and fee fields", () => {
+  assert.equal(mod.validatePreparedFields(PREP).ok, true);
+  const tx = mod.buildType2Tx(PREP);
+  assert.equal(tx.type, "0x2");
+  assert.equal(tx.chainId, "0x1");
+  assert.equal(tx.from.toLowerCase(), OWNER.toLowerCase());
+  assert.equal(tx.to, POOL);
+  assert.equal(tx.value, "0x0");
+  assert.equal(tx.data, mod.expectedBorrowData());
+  assert.equal(tx.nonce, "0xc");
+  assert.equal(tx.gas, "0x33450");
+  assert.equal(tx.maxFeePerGas, "0xb2d05e00");
+  assert.equal(tx.maxPriorityFeePerGas, "0x3b9aca00");
+  assert.deepEqual(tx.accessList, []);
+  for (const key of ["nonce", "gasLimit", "baseFeePerGas", "maxPriorityFeePerGas", "maxFeePerGas", "blockNumber", "blockHash"]) {
+    const p = Object.assign({}, PREP);
+    delete p[key];
+    assert.equal(mod.validatePreparedFields(p).ok, false, "missing " + key);
+    assert.throws(() => mod.buildType2Tx(p));
+  }
+});
+
+test("12. wrong account and wrong chain block the transaction and wallet connection", () => {
+  const wrongAccount = mod.validatePreparedFields(Object.assign({}, PREP, { from: OTHER }));
+  assert.equal(wrongAccount.ok, false);
+  assert.ok(wrongAccount.errors.some(e => /Owner wallet/.test(e)));
+  const wrongChain = mod.validatePreparedFields(Object.assign({}, PREP, { chainId: 5 }));
+  assert.equal(wrongChain.ok, false);
+  assert.ok(wrongChain.errors.some(e => /chain 1/.test(e)));
+  const wrongCalldata = mod.validatePreparedFields(Object.assign({}, PREP, { data: "0x1234" }));
+  assert.equal(wrongCalldata.ok, false);
+  const walletWrongAccount = mod.validateWalletConnection({ account: OTHER, chainId: 1 });
+  assert.equal(walletWrongAccount.ok, false);
+  const walletWrongChain = mod.validateWalletConnection({ account: OWNER, chainId: 5 });
+  assert.equal(walletWrongChain.ok, false);
+  assert.ok(walletWrongChain.errors.some(e => /chain 1/.test(e)));
+  assert.equal(mod.validateWalletConnection({ account: OWNER, chainId: 1 }).ok, true);
+});
+
+test("13. incomplete transaction fields block signing and are never invented", async () => {
+  const full = mod.buildType2Tx(PREP);
+  for (const key of ["nonce", "gas", "maxFeePerGas", "maxPriorityFeePerGas"]) {
+    const p = Object.assign({}, PREP);
+    delete p[key];
+    assert.throws(() => mod.buildType2Tx(p));
+    const tx = Object.assign({}, full);
+    delete tx[key];
+    const provider = fakeProvider("0x02f86b0101");
+    const res = await mod.signTransactionOnly(provider, tx);
+    assert.equal(res.ok, false);
+    assert.equal(res.status, mod.STATUS.NOT_SIGNABLE);
+    assert.equal(res.kind, "invalid");
+    assert.equal(provider.calls.length, 0);
+  }
+});
+
+test("14. user rejection and unsupported eth_signTransaction never call a broadcast method", async () => {
+  const rejected = fakeProvider(null, { code: 4001, message: "User rejected the request" });
+  const a = await mod.signTransactionOnly(rejected, PREP);
+  assert.equal(a.status, mod.STATUS.PREPARED);
+  assert.equal(a.ok, false);
+  assert.deepEqual(rejected.calls.map(c => c.method), ["eth_signTransaction"]);
+  assert.equal(rejected.calls.some(c => mod.SEND_METHODS.includes(c.method)), false);
+
+  const unsupported = fakeProvider(null, { code: 4200, message: "Method eth_signTransaction is not supported" });
+  const b = await mod.signTransactionOnly(unsupported, PREP);
+  assert.equal(b.status, mod.STATUS.NOT_SIGNABLE);
+  assert.deepEqual(unsupported.calls.map(c => c.method), ["eth_signTransaction"]);
+  assert.equal(unsupported.calls.some(c => mod.SEND_METHODS.includes(c.method)), false);
+  for (const method of mod.WALLET_METHODS_USED) assert.equal(mod.SEND_METHODS.includes(method), false);
+});
+
+test("15. invalid signed evidence is not accepted as SIGNED and raw bytes are not returned", () => {
+  const bad = mod.validateWalletSignatureEvidence("0x02deadbeef", PREP);
+  assert.equal(bad.ok, false);
+  assert.ok(bad.errors.length > 0);
+  assert.equal(Object.prototype.hasOwnProperty.call(bad, "raw"), false);
+  const notType2 = mod.validateWalletSignatureEvidence("0x01", PREP);
+  assert.equal(notType2.ok, false);
+  assert.equal(Object.prototype.hasOwnProperty.call(notType2, "raw"), false);
+});
