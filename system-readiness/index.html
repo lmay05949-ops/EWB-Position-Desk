@@ -21,6 +21,8 @@
   button { background:var(--acc); color:#08121e; border:0; border-radius:8px; padding:9px 14px; font-weight:650; cursor:pointer; }
   button:disabled { opacity:.55; cursor:default; }
   button.ghost { background:var(--panel2); color:var(--text); border:1px solid var(--line); }
+  input[type=text], select { min-height:36px; padding:7px 9px; background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:8px; font:inherit; }
+  input[type=checkbox] { width:18px; height:18px; vertical-align:-3px; }
   .pill { display:inline-block; padding:2px 8px; border-radius:999px; border:1px solid var(--line);
           background:var(--panel2); font-size:12px; }
   .pill.ok { color:var(--ok); } .pill.unv { color:var(--unv); } .pill.bad { color:var(--bad); }
@@ -72,8 +74,8 @@
     <p class="note">
       Each gate is decided only from a read at the pinned block. A read that did not answer leaves its
       gate <span class="unv">OPEN</span>, never FAIL and never PASS; a gate fails only on a read value
-      that answered and is zero or short. Gate 2 (a person's confirmation) has no read here and stays
-      open. Gate 7 is decided by the simulation below: <code>eth_estimateGas</code> for the draw from
+      that answered and is zero or short. Gate 2 (explicit operator confirmation) is decided from the saved operator
+      confirmation record below; a selected account alone is not confirmation. Gate 7 is decided by the simulation below: <code>eth_estimateGas</code> for the draw from
       the selected caller to the Pool for <code>onBehalfOf</code>, and the health factor the pinned
       block's reads project after that draw — a simulation that fails or is refused prints Unavailable
       and leaves the gate open, never a pass.
@@ -99,6 +101,36 @@
       <button id="sim-run" type="button" disabled>Simulate gate 7</button>
     </div>
     <div id="sim-wrap"><p class="note">Gate 7 has no simulation yet: read Mainnet, enter a USDC amount, then press Simulate gate 7.</p></div>
+
+    <h3>Operator confirmation record (Gate 2)</h3>
+    <p class="note">
+      Gate 2 is a person's explicit confirmation, not a chain read and not inferred from the selected account.
+      A saved local record must name the operator, confirm the delegatee matching <code>onBehalfOf</code>, the
+      5,000 USDC amount and a future deadline, and carry the explicit confirmation checkbox. This is a local
+      record, not a wallet signature and not an on-chain read; the page validates the fields and match, not the
+      operator's identity.
+    </p>
+    <div class="bar">
+      <label for="op-name">Operator name</label>
+      <input id="op-name" type="text" autocomplete="off" placeholder="Operator name">
+      <label for="op-delegatee">Confirmed delegatee</label>
+      <select id="op-delegatee">
+        <option value="Owner wallet">Owner wallet · 0xc82A…46cf</option>
+        <option value="Minting-rights vault">Minting-rights vault · 0x2E4C…2738D</option>
+        <option value="Delta vault">Delta vault · 0x173e…C12D</option>
+      </select>
+      <label for="op-amount">Amount USDC</label>
+      <input id="op-amount" type="text" inputmode="decimal" placeholder="5000" value="5000">
+      <label for="op-deadline">Deadline (UTC ISO)</label>
+      <input id="op-deadline" type="text" autocomplete="off" placeholder="2026-12-20T00:00:00Z">
+    </div>
+    <p><label><input type="checkbox" id="op-confirmed"> I explicitly confirm this operator record for the delegatee, 5,000 USDC and deadline above; it is not inferred from a selected address.</label></p>
+    <div class="bar">
+      <button id="op-save" type="button">Save operator confirmation record</button>
+      <button id="op-clear" class="ghost" type="button">Clear operator record</button>
+      <span class="pill" id="op-pill">Operator record: none</span>
+    </div>
+    <p class="note" id="op-status">No operator confirmation record saved. Gate 2 stays OPEN; selecting an account alone is not confirmation.</p>
   </section>
 
   <section class="card">
@@ -197,6 +229,11 @@
     nft: '0x0c06d6a17eb208a9bc7bd698eb6f22379209e3a4'
   };
   var TARGET_USDC = 5000n * 1000000n;
+  var ACCOUNTS = [['Owner wallet', A.owner], ['Minting-rights vault', A.mintVault], ['Delta vault', A.delta]];
+  function accountAddress(name) {
+    for (var i = 0; i < ACCOUNTS.length; i++) if (ACCOUNTS[i][0] === name) return ACCOUNTS[i][1];
+    return null;
+  }
 
   // ── keccak-256 ────────────────────────────────────────────────────
   var M = (1n << 64n) - 1n;
@@ -439,6 +476,73 @@
   var REPORT_SCHEMA = 'ewb-readiness-report/v1';
   var REPORT_STORE = 'ewb-system-readiness-reports/v1';
   var REPORT_LIMIT = 12;
+  var OP_SCHEMA = 'ewb-operator-confirmation/v1';
+  var OP_STORE = 'ewb-system-readiness-operator/v1';
+
+  function loadOperatorRecord() {
+    try {
+      var raw = localStorage.getItem(OP_STORE);
+      if (!raw) return null;
+      var record = JSON.parse(raw);
+      if (!record || record.schema !== OP_SCHEMA) return null;
+      return record;
+    } catch (e) { return null; }
+  }
+  function saveOperatorRecord(record) {
+    try { localStorage.setItem(OP_STORE, JSON.stringify(record)); return { ok: true }; }
+    catch (e) { return { ok: false, error: e && e.message ? e.message : 'localStorage write failed' }; }
+  }
+  function validateOperatorRecord(record, selectionName) {
+    var errors = [];
+    if (!record || typeof record !== 'object') return { ok: false, errors: ['no operator confirmation record saved'], record: record || null };
+    if (record.schema !== OP_SCHEMA) errors.push('record schema is not ' + OP_SCHEMA);
+    if (record.confirmed !== true) errors.push('explicit confirmation is not recorded');
+    if (!record.name || !String(record.name).trim()) errors.push('operator name is missing');
+    if (!record.confirmedAt || isNaN(Date.parse(record.confirmedAt))) errors.push('confirmation timestamp is missing or invalid');
+    var expected = accountAddress(selectionName);
+    if (!expected) errors.push('selected onBehalfOf is not a known account');
+    if (!record.delegatee || !/^0x[0-9a-fA-F]{40}$/.test(String(record.delegatee))) errors.push('confirmed delegatee address is missing or invalid');
+    else if (expected && String(record.delegatee).toLowerCase() !== expected.toLowerCase()) errors.push('confirmed delegatee does not match the selected onBehalfOf account');
+    var amount = usdcBase(record.amountUsdc);
+    if (amount === null) errors.push('confirmed amount is missing or not a USDC amount');
+    else if (amount !== TARGET_USDC) errors.push('confirmed amount is not exactly 5,000 USDC');
+    if (!record.deadline || isNaN(Date.parse(record.deadline))) errors.push('deadline is missing or not a valid date');
+    else if (Date.parse(record.deadline) <= Date.now()) errors.push('deadline is not in the future');
+    return { ok: errors.length === 0, errors: errors, record: record };
+  }
+  function renderOperatorUI() {
+    var pill = el('op-pill');
+    var status = el('op-status');
+    if (!pill || !status) return;
+    var record = loadOperatorRecord();
+    if (!record) {
+      pill.textContent = 'Operator record: none';
+      pill.className = 'pill';
+      status.textContent = 'No operator confirmation record saved. Gate 2 stays OPEN; selecting an account alone is not confirmation.';
+      return;
+    }
+    var check = validateOperatorRecord(record, el('onbehalf').value);
+    if (check.ok) {
+      pill.textContent = 'Operator record: valid';
+      pill.className = 'pill ok';
+      status.textContent = 'Saved operator confirmation record by ' + record.name + ' at ' + utc(record.confirmedAt) +
+        '; delegatee ' + sh(record.delegatee) + '; 5,000 USDC; deadline ' + utc(record.deadline) +
+        '. Gate 2 can pass. Local record, not a wallet signature or an on-chain read.';
+    } else {
+      pill.textContent = 'Operator record: needs update';
+      pill.className = 'pill unv';
+      status.textContent = 'Saved operator record is not valid for the current reading: ' + check.errors.join('; ') + '. Gate 2 stays OPEN.';
+    }
+  }
+  function fillOperatorInputs() {
+    var record = loadOperatorRecord();
+    if (!record) return;
+    if (el('op-name')) el('op-name').value = record.name || '';
+    if (record.delegateeName && el('op-delegatee')) el('op-delegatee').value = record.delegateeName;
+    if (el('op-amount')) el('op-amount').value = record.amountUsdc || '5000';
+    if (el('op-deadline')) el('op-deadline').value = record.deadline || '';
+    if (el('op-confirmed')) el('op-confirmed').checked = record.confirmed === true;
+  }
 
   function norm(v) {
     if (typeof v === 'bigint') return v.toString();
@@ -564,6 +668,8 @@
     var okN = S.reads.filter(function (r) { return r.ok; }).length;
     var badN = S.reads.filter(function (r) { return !r.ok; }).length;
     var chosenAmount = usdcBase(el('sim-usdc').value);
+    var opRecord = loadOperatorRecord();
+    var opCheck = validateOperatorRecord(opRecord, el('onbehalf').value);
     var verdictCode = fails ? 'NOT READY' : (opens ? 'INCOMPLETE' : 'READY');
     var report = {
       schema: REPORT_SCHEMA,
@@ -585,12 +691,16 @@
       readsUnavailable: badN,
       targetUsdc: units(TARGET_USDC, 6),
       operator: {
-        name: null,
-        confirmed: false,
-        confirmedAt: null,
-        delegatee: el('onbehalf').value || null,
-        amountUsdc: chosenAmount !== null ? units(chosenAmount, 6) : units(TARGET_USDC, 6),
-        deadline: null
+        name: opRecord && opRecord.name ? opRecord.name : null,
+        confirmed: opCheck.ok,
+        confirmedAt: opRecord && opRecord.confirmedAt ? opRecord.confirmedAt : null,
+        delegatee: opRecord && opRecord.delegatee ? opRecord.delegatee : null,
+        delegateeName: opRecord && opRecord.delegateeName ? opRecord.delegateeName : null,
+        amountUsdc: opRecord && opRecord.amountUsdc ? opRecord.amountUsdc : units(TARGET_USDC, 6),
+        deadline: opRecord && opRecord.deadline ? opRecord.deadline : null,
+        source: 'local operator confirmation record; not a wallet signature and not an on-chain read',
+        statement: opRecord && opRecord.statement ? opRecord.statement : null,
+        errors: opCheck.errors
       },
       claimedBasis: 'No 5,000 USDC drawdown is authorised by this report.',
       verdict: verdictCode + ' — ' + fails + ' gate(s) failed, ' + opens + ' open',
@@ -620,6 +730,13 @@
       }),
       values: collectValues(),
       comparison: { previousGeneratedAt: null, previousPinnedBlock: null, changed: { gates: [], values: [] } },
+      knownUnavailable: [
+        { call: 'creditBridge()', contract: A.mintVault, label: 'EWBMintingRightsVault.creditBridge()',
+          status: S.results && S.results.wiring && S.results.wiring.mintVaultBridge && S.results.wiring.mintVaultBridge.ok ? 'read' : 'unavailable',
+          detail: S.results && S.results.wiring && S.results.wiring.mintVaultBridge && !S.results.wiring.mintVaultBridge.ok ? (S.results.wiring.mintVaultBridge.error || 'Unavailable') : null,
+          treatment: 'kept Unavailable when the call reverts; never substituted with zero; no gate consumes it',
+          gateInputs: [] }
+      ],
       authorisation: { drawdownAuthorised: false, signedBy: null, walletAction: 'none' }
     };
     report.comparison = compareReports(report, previous);
@@ -1032,9 +1149,19 @@
         (S.blockTime ? ' (' + utc(S.blockTime) + ')' : '') : 'Unavailable',
       state: (S.block && ch === 1) ? 'pass' : ((ch === null || !S.block) ? 'open' : 'fail') });
 
-    // 2 — a person's confirmation. There is no read for it.
-    g.push({ n: 2, name: 'User confirmation', need: 'a person confirms the delegatee, amount and deadline',
-      got: 'No read: a confirmation is not on chain', state: 'open' });
+    // 2 — explicit operator confirmation, from a saved local record, never from the account selector alone.
+    var opCheck = validateOperatorRecord(loadOperatorRecord(), ob);
+    var s2 = opCheck.ok ? 'pass' : 'open', t2;
+    if (opCheck.ok) {
+      var op = opCheck.record;
+      t2 = 'Explicit operator record by ' + esc(op.name) + ' at ' + esc(utc(op.confirmedAt)) +
+        '; delegatee ' + ad(op.delegatee) + ' (' + esc(ob) + '); amount 5,000 USDC; deadline ' + esc(utc(op.deadline)) +
+        '; local record, not a wallet signature or on-chain read';
+    } else {
+      t2 = 'No valid operator confirmation record: ' + esc(opCheck.errors.join('; ')) + ' — a selected account alone is not confirmation';
+    }
+    g.push({ n: 2, name: 'Explicit operator confirmation', need: 'a saved explicit operator record with name, delegatee matching onBehalfOf, 5,000 USDC amount, future deadline and confirmation checkbox; a selector alone is not confirmation',
+      got: t2, state: s2 });
 
     // 3 — collateral on the account the debt would land on (onBehalfOf). Unavailable is open; a read 0 fails.
     var a3 = R.accounts && R.accounts[ob];
@@ -1095,20 +1222,51 @@
       need: 'available borrow in Aave base currency ≥ 5,000 USDC converted at the pinned block',
       got: t5, state: s5 });
 
-    // 6 — health factor and reserve constraints. The draw is not simulated here, so this stays open.
+    // 6 — health factor and reserve constraints. Unavailable evidence stays OPEN; only an answered
+    // read below the 1.5e18 floor, or an inactive/frozen WETH or USDC reserve, fails the gate.
     var wcfg = R.wiring && R.wiring.wethCfg;
-    var hfTxt = unv(a3 && a3.acct ? a3.acct.error : 'health factor not read') + ' · draw not simulated';
+    var ucfg = R.wiring && R.wiring.usdcCfg;
+    var s6 = 'open', hfFail = false, hfUnavailable = false, parts6 = [];
     if (a3 && a3.acct && a3.acct.ok) {
-      var hf = a3.acct.value.health;
-      hfTxt = 'health factor ' + (hf > (1n << 200n) ? '∞ (no debt)' : units(hf, 18));
-      hfTxt += wcfg && wcfg.ok
-        ? ' · WETH reserve LTV ' + wcfg.value.ltv + ' bps, threshold ' + wcfg.value.threshold +
-          ' bps, active ' + wcfg.value.active + ', frozen ' + wcfg.value.frozen
-        : ' · WETH reserve ' + unv(wcfg ? wcfg.error : 'not read');
-      hfTxt += ' · draw not simulated';
+      var hfNow = a3.acct.value.health;
+      var maxHf = 1n << 200n;
+      var hfNowText = hfNow > maxHf ? '∞ (no debt)' : units(hfNow, 18);
+      parts6.push('current health factor ' + hfNowText);
+      if (hfNow <= maxHf && hfNow < 1500000000000000000n) hfFail = true;
+    } else {
+      hfUnavailable = true;
+      parts6.push('current health factor ' + unv(a3 && a3.acct ? a3.acct.error : 'not read'));
     }
-    g.push({ n: 6, name: 'Health factor and reserve constraints', need: 'health factor above the 1.5 project floor and the reserve usable',
-      got: hfTxt, state: 'open' });
+    if (S.sim && S.sim.hf && S.sim.hf.ok) {
+      var hfProj = S.sim.hf.value;
+      parts6.push('projected health factor ' + units(hfProj, 18) + ' after ' + esc(S.sim.amount) + ' USDC draw');
+      if (hfProj < 1500000000000000000n) hfFail = true;
+    } else if (S.sim && S.sim.hf) {
+      hfUnavailable = true;
+      parts6.push('projected health factor ' + unv(S.sim.hf.error));
+    } else {
+      hfUnavailable = true;
+      parts6.push('projected health factor not simulated');
+    }
+    function reserve6(cfg, symbol) {
+      if (!cfg || !cfg.ok) {
+        hfUnavailable = true;
+        return symbol + ' reserve ' + unv(cfg ? cfg.error : 'not read');
+      }
+      var bad = !cfg.value.active || cfg.value.frozen;
+      if (bad) hfFail = true;
+      return symbol + ' reserve LTV ' + cfg.value.ltv + ' bps, threshold ' + cfg.value.threshold +
+        ' bps, active ' + cfg.value.active + ', frozen ' + cfg.value.frozen +
+        (bad ? ' — failed condition' : '');
+    }
+    parts6.push(reserve6(wcfg, 'WETH'));
+    parts6.push(reserve6(ucfg, 'USDC'));
+    if (hfFail) s6 = 'fail';
+    else if (hfUnavailable) s6 = 'open';
+    else s6 = 'pass';
+    g.push({ n: 6, name: 'Health factor and reserve constraints',
+      need: 'health factor ≥ 1.5e18 (current and projected after the draw) and WETH/USDC reserves active and not frozen; unavailable evidence stays OPEN',
+      got: parts6.join(' · '), state: s6 });
 
     var s7 = 'open', t7 = 'Not simulated yet: read Mainnet, enter a USDC amount and press Simulate gate 7';
     if (S.sim) {
@@ -1164,7 +1322,10 @@
     el('wire-wrap').innerHTML = table(['Reserve', 'LTV bps', 'Threshold bps', 'Usage as collateral', 'Borrowing', 'Active', 'Frozen'], [
       [ad(A.weth), cfg(W.wethCfg, 'ltv'), cfg(W.wethCfg, 'threshold'), cfg(W.wethCfg, 'usage'), cfg(W.wethCfg, 'borrowing'), cfg(W.wethCfg, 'active'), cfg(W.wethCfg, 'frozen')],
       [ad(A.usdc), cfg(W.usdcCfg, 'ltv'), cfg(W.usdcCfg, 'threshold'), cfg(W.usdcCfg, 'usage'), cfg(W.usdcCfg, 'borrowing'), cfg(W.usdcCfg, 'active'), cfg(W.usdcCfg, 'frozen')]
-    ]);
+    ]) + (W.mintVaultBridge && !W.mintVaultBridge.ok
+      ? '<p class="note unv">EWBMintingRightsVault.creditBridge() is recorded as ' + unv(W.mintVaultBridge.error || 'Unavailable') +
+        '. Kept as Unavailable, never zero; no gate consumes it.</p>'
+      : '');
 
     var RL = R.reserves || { tokens: [], rows: [] };
     if (!RL.tokens.length) {
@@ -1277,6 +1438,7 @@
       ' · local read time: ' + utc(S.at) + (usedRpc.length ? ' · succeeded on: ' + usedRpc.join(', ') : '') +
       (failedRpc.length ? ' · failed attempts on: ' + failedRpc.join(', ') : '');
     renderReport();
+    renderOperatorUI();
   }
 
   function cfg(r, k) {
@@ -1287,12 +1449,53 @@
     return '<div class="kv">' + pairs.map(function (p) { return '<div><b>' + esc(p[0]) + '</b><span>' + p[1] + '</span></div>'; }).join('') + '</div>';
   }
 
+  function saveOperatorConfirmation() {
+    var amountText = el('op-amount').value.trim();
+    var amount = usdcBase(amountText);
+    var record = {
+      schema: OP_SCHEMA,
+      name: el('op-name').value.trim(),
+      delegateeName: el('op-delegatee').value,
+      delegatee: accountAddress(el('op-delegatee').value),
+      amountUsdc: amount !== null ? units(amount, 6) : amountText,
+      deadline: el('op-deadline').value.trim(),
+      confirmed: el('op-confirmed').checked === true,
+      confirmedAt: new Date().toISOString(),
+      statement: 'Explicit operator confirmation of delegatee, 5,000 USDC amount and deadline; local record, not a wallet signature and not an on-chain read.'
+    };
+    var check = validateOperatorRecord(record, el('onbehalf').value);
+    if (!check.ok) {
+      renderOperatorUI();
+      el('op-status').textContent = 'Operator record not saved: ' + check.errors.join('; ') + '. Gate 2 uses any previously saved record.';
+      return;
+    }
+    var saved = saveOperatorRecord(record);
+    if (!saved.ok) {
+      renderOperatorUI();
+      el('op-status').textContent = 'Could not save operator record locally: ' + saved.error + '. Gate 2 stays OPEN.';
+      return;
+    }
+    renderOperatorUI();
+    if (S.block && S.done) render();
+    else renderReport();
+  }
+  function clearOperatorConfirmation() {
+    try { localStorage.removeItem(OP_STORE); } catch (e) {}
+    if (el('op-name')) el('op-name').value = '';
+    if (el('op-amount')) el('op-amount').value = '5000';
+    if (el('op-deadline')) el('op-deadline').value = '';
+    if (el('op-confirmed')) el('op-confirmed').checked = false;
+    renderOperatorUI();
+    el('op-status').textContent = 'Operator confirmation record cleared. Gate 2 stays OPEN.';
+    if (S.block && S.done) render();
+    else renderReport();
+  }
   function clearSimulation() {
     S.sim = null;
     S.report = null;
     el('sim-wrap').innerHTML = '<p class="note">Gate 7 has no simulation yet: read Mainnet, enter a USDC amount, then press Simulate gate 7.</p>';
     if (S.block && S.done) render();
-    else renderReport();
+    else { renderReport(); renderOperatorUI(); }
   }
   ['onbehalf', 'caller'].forEach(function (id) {
     el(id).addEventListener('change', clearSimulation);
@@ -1300,6 +1503,8 @@
   ['input', 'change'].forEach(function (ev) {
     el('sim-usdc').addEventListener(ev, clearSimulation);
   });
+  el('op-save').addEventListener('click', saveOperatorConfirmation);
+  el('op-clear').addEventListener('click', clearOperatorConfirmation);
   el('report-save').addEventListener('click', saveWeeklyReport);
   el('report-download').addEventListener('click', downloadReport);
   el('sim-run').addEventListener('click', function () {
@@ -1318,6 +1523,8 @@
   var t = selfTest();
   el('sel-pill').textContent = 'Selector self-test: ' + (t.ok ? 'passed' : 'FAILED');
   el('sel-pill').className = 'pill ' + (t.ok ? 'ok' : 'bad');
+  fillOperatorInputs();
+  renderOperatorUI();
   renderReport();
 })();
 </script>
