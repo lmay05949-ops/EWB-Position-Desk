@@ -110,6 +110,17 @@
 </header>
 
 <main>
+  <section class="card" id="sec-raw">
+    <h2>Live raw data</h2>
+    <p class="note">
+      Every raw JSON-RPC return, appended as each read answers at the pinned block, while the run is
+      still going. Raw returns are shown exactly as the node sent them; a failed read shows its error,
+      never zero. This is the same raw return the verification table and the snapshot carry. No wallet,
+      no write, nothing sent.
+    </p>
+    <div class="scroll" id="raw-wrap"><p class="note">No raw returns yet.</p></div>
+  </section>
+
   <section class="card" id="sec-locks">
     <h2>1. Unminted rights lock records</h2>
     <p class="note">
@@ -511,12 +522,53 @@
   function blockTag() { return '0x' + BigInt(S.block).toString(16); }
 
   function record(section, label, contract, call, args, ok, detail, raw, decoded) {
-    S.reads.push({
+    var r = {
       section: section, label: label, contract: contract, call: call, args: args || '',
       block: S.block, at: S.readAt, ok: ok, detail: detail || '',
       raw: raw === undefined ? null : raw,
       decoded: decoded === undefined ? null : decoded
-    });
+    };
+    S.reads.push(r);
+    appendRawRow(r);
+  }
+
+  // ── live raw data ─────────────────────────────────────────────────
+  // Appended as each read answers, so the raw return is visible while the run
+  // is still going. The raw string is the one the node returned; nothing is
+  // added that a read did not return.
+  var rawBody = null;
+  function resetRawLive() {
+    rawBody = null;
+    el('raw-wrap').innerHTML = '<p class="note">No raw returns yet.</p>';
+  }
+  function appendRawRow(r) {
+    var wrap = el('raw-wrap');
+    if (!wrap) return;
+    if (!rawBody) {
+      var headers = ['Contract', 'Function', 'Arguments', 'Raw return', 'Status'];
+      wrap.innerHTML = '<table><thead><tr>' + headers.map(function (h) {
+        return '<th>' + esc(h) + '</th>';
+      }).join('') + '</tr></thead><tbody></tbody></table>';
+      rawBody = wrap.querySelector('tbody');
+    }
+    var headers = ['Contract', 'Function', 'Arguments', 'Raw return', 'Status'];
+    var cells = [
+      r.contract || '',
+      r.call || '',
+      r.args || '',
+      r.raw === null || r.raw === undefined ? '—' : String(r.raw),
+      r.ok ? 'read' : ('Unavailable' + (r.detail ? ' · ' + r.detail : ''))
+    ];
+    var tr = document.createElement('tr');
+    for (var i = 0; i < cells.length; i++) {
+      var td = document.createElement('td');
+      td.setAttribute('data-label', headers[i]);
+      td.textContent = cells[i];
+      if (i < 4) td.className = 'mono';
+      if (i === 4) td.className = r.ok ? 'ok' : 'unv';
+      tr.appendChild(td);
+    }
+    rawBody.appendChild(tr);
   }
 
   // A decoded value as JSON holds it: big integers become decimal strings.
@@ -868,6 +920,7 @@
     el('run').disabled = true;
     el('snap').disabled = true;
     S.reads = [];
+    resetRawLive();
     S.block = null;
     S.readAt = new Date().toISOString();
     var st = selfTest();
