@@ -20,6 +20,7 @@
   .bar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:12px 0 6px; }
   button { background:var(--acc); color:#08121e; border:0; border-radius:8px; padding:9px 14px; font-weight:650; cursor:pointer; }
   button:disabled { opacity:.55; cursor:default; }
+  button.ghost { background:var(--panel2); color:var(--text); border:1px solid var(--line); }
   .pill { display:inline-block; padding:2px 8px; border-radius:999px; border:1px solid var(--line);
           background:var(--panel2); font-size:12px; }
   .pill.ok { color:var(--ok); } .pill.unv { color:var(--unv); } .pill.bad { color:var(--bad); }
@@ -143,6 +144,22 @@
     <div class="kv" id="ver-kv"></div>
     <div class="scroll" id="ver-wrap"><p class="note">Not read yet.</p></div>
   </section>
+
+  <section class="card" id="report-card">
+    <h2>5. Weekly readiness report</h2>
+    <p class="note">
+      Saves the reading at its pinned block in this browser only (localStorage), compares each gate and every
+      value with the previous saved report, lists what changed, and downloads the report as JSON. Nothing is
+      sent anywhere and no wallet is involved. A saved report is not an authorisation to draw.
+    </p>
+    <div class="bar">
+      <button id="report-save" type="button" disabled>Save weekly report</button>
+      <button id="report-download" class="ghost" type="button" disabled>Download report JSON</button>
+      <span class="pill" id="report-pill">Saved report: none</span>
+    </div>
+    <p class="note" id="report-status">Read Mainnet first; the report uses the pinned block, every read and its status.</p>
+    <div id="report-wrap"><p class="note">No saved report yet.</p></div>
+  </section>
 </main>
 
 <script>
@@ -257,7 +274,7 @@
   function b(h) { return u(h) !== 0n; }
   function addr(h) { var x = ws(h); if (!x.length) throw new Error('empty return data'); return ('0x' + x[0].slice(24)).toLowerCase(); }
 
-  var S = { block: null, at: null, reads: [], results: {}, sim: null };
+  var S = { block: null, at: null, reads: [], results: {}, sim: null, done: false, report: null };
 
   function el(id) { return document.getElementById(id); }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -362,11 +379,313 @@
     c.innerHTML = pairs.map(function (p) { return '<div><b>' + esc(p[0]) + '</b><span>' + p[1] + '</span></div>'; }).join('');
   }
 
+  // ── weekly readiness report ───────────────────────────────────────
+  // Saved only in this browser (localStorage) and downloaded as JSON. The
+  // report never sends anything, never asks a wallet and never authorises a draw.
+  var REPORT_SCHEMA = 'ewb-readiness-report/v1';
+  var REPORT_STORE = 'ewb-system-readiness-reports/v1';
+  var REPORT_LIMIT = 12;
+
+  function norm(v) {
+    if (typeof v === 'bigint') return v.toString();
+    if (Array.isArray(v)) return v.map(norm);
+    if (v && typeof v === 'object') {
+      var o = {};
+      Object.keys(v).sort().forEach(function (k) { if (v[k] !== undefined) o[k] = norm(v[k]); });
+      return o;
+    }
+    return (typeof v === 'number' && !isFinite(v)) ? null : v;
+  }
+  function stable(v) { return JSON.stringify(norm(v)); }
+  function plain(html) {
+    var d = document.createElement('div');
+    d.innerHTML = String(html == null ? '' : html);
+    return (d.textContent || '').replace(/\s+/g, ' ').trim();
+  }
+  function loadReports() {
+    try {
+      var raw = localStorage.getItem(REPORT_STORE);
+      if (!raw) return { ok: true, history: [] };
+      var data = JSON.parse(raw);
+      if (!data || !Array.isArray(data.history)) {
+        return { ok: false, history: [], error: 'the saved report store is not a history list' };
+      }
+      return { ok: true, history: data.history.filter(function (x) { return x && x.schema === REPORT_SCHEMA; }) };
+    } catch (e) {
+      return { ok: false, history: [], error: e && e.message ? e.message : 'localStorage read failed' };
+    }
+  }
+  function saveReports(history) {
+    try {
+      localStorage.setItem(REPORT_STORE, JSON.stringify({ schema: 'ewb-system-readiness-report-store/v1', history: history }));
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: e && e.message ? e.message : 'localStorage write failed' };
+    }
+  }
+  function reportReady() { return !!(S.done && S.block && S.reads && S.reads.length); }
+  function isCallResult(node) {
+    if (!node || typeof node !== 'object' || Array.isArray(node)) return false;
+    var keys = Object.keys(node);
+    if (keys.indexOf('ok') === -1 || typeof node.ok !== 'boolean') return false;
+    return keys.every(function (k) { return k === 'ok' || k === 'value' || k === 'error'; });
+  }
+  function collectValues() {
+    var out = {};
+    function walk(node, path) {
+      if (!node || typeof node !== 'object') return;
+      if (isCallResult(node)) {
+        if (node.ok && node.value && typeof node.value === 'object' && !Array.isArray(node.value)) {
+          Object.keys(node.value).forEach(function (k) {
+            out[(path ? path + '.' : '') + k] = { status: 'read', value: norm(node.value[k]) };
+          });
+        } else if (node.ok) {
+          out[path || 'result'] = { status: 'read', value: norm(node.value) };
+        } else {
+          out[path || 'result'] = { status: 'unavailable', value: null, error: node.error || 'unavailable' };
+        }
+        return;
+      }
+      if (Array.isArray(node)) {
+        node.forEach(function (item, i) {
+          var name = item && typeof item === 'object' && item.symbol ? item.symbol : String(i);
+          walk(item, path + '[' + name + ']');
+        });
+        return;
+      }
+      Object.keys(node).forEach(function (k) { walk(node[k], path ? path + '.' + k : k); });
+    }
+    walk(S.results || {}, 'results');
+    if (S.sim) {
+      out['simulation.amount'] = { status: 'read', value: S.sim.amount };
+      out['simulation.baseUnits'] = { status: 'read', value: S.sim.baseUnits };
+      out['simulation.onBehalfOf'] = { status: 'read', value: S.sim.ob };
+      out['simulation.caller'] = { status: 'read', value: S.sim.caller };
+      out['simulation.block'] = { status: 'read', value: S.sim.block };
+      out['simulation.at'] = { status: 'read', value: S.sim.at };
+      out['simulation.estimate'] = S.sim.estimate.ok
+        ? { status: 'read', value: S.sim.estimate.value.toString() }
+        : { status: 'unavailable', value: null, error: S.sim.estimate.error || 'unavailable' };
+      out['simulation.healthFactor'] = S.sim.hf.ok
+        ? { status: 'read', value: S.sim.hf.value.toString() }
+        : { status: 'unavailable', value: null, error: S.sim.hf.error || 'unavailable' };
+    } else {
+      out['simulation.estimate'] = { status: 'unavailable', value: null, error: 'not simulated' };
+      out['simulation.healthFactor'] = { status: 'unavailable', value: null, error: 'not simulated' };
+    }
+    return out;
+  }
+  function compareReports(current, previous) {
+    var out = {
+      previousGeneratedAt: previous && previous.generatedAt ? previous.generatedAt : null,
+      previousPinnedBlock: previous && previous.pinnedBlock !== undefined && previous.pinnedBlock !== null ? previous.pinnedBlock : null,
+      changed: { gates: [], values: [] }
+    };
+    if (!previous) return out;
+    var prevGates = {};
+    (previous.gates || []).forEach(function (g) { if (g && g.id !== undefined) prevGates[g.id] = g; });
+    (current.gates || []).forEach(function (g) {
+      var p = prevGates[g.id];
+      if (!p || p.status !== g.status) {
+        out.changed.gates.push({ id: g.id, name: g.name, previous: p ? p.status : null, current: g.status });
+      }
+    });
+    var pv = previous.values || {}, cv = current.values || {};
+    var keys = Object.keys(cv);
+    Object.keys(pv).forEach(function (k) { if (keys.indexOf(k) === -1) keys.push(k); });
+    keys.sort().forEach(function (k) {
+      var a = pv[k], b = cv[k];
+      if (stable(a) !== stable(b)) out.changed.values.push({ key: k, previous: a || null, current: b || null });
+    });
+    return out;
+  }
+  function buildReport(previous) {
+    var G = gates();
+    var fails = G.filter(function (x) { return x.state === 'fail'; }).length;
+    var opens = G.filter(function (x) { return x.state === 'open'; }).length;
+    var okN = S.reads.filter(function (r) { return r.ok; }).length;
+    var badN = S.reads.filter(function (r) { return !r.ok; }).length;
+    var chosenAmount = usdcBase(el('sim-usdc').value);
+    var verdictCode = fails ? 'NOT READY' : (opens ? 'INCOMPLETE' : 'READY');
+    var report = {
+      schema: REPORT_SCHEMA,
+      generatedAt: new Date().toISOString(),
+      chainId: S.results && S.results.chainId !== undefined ? S.results.chainId : null,
+      pinnedBlock: S.block,
+      blockTimestamp: S.blockTime || null,
+      rpc: RPC,
+      rpcIsPublic: RPC === 'https://ethereum-rpc.publicnode.com',
+      readAt: S.at || null,
+      readsAnswered: okN,
+      readsUnavailable: badN,
+      targetUsdc: units(TARGET_USDC, 6),
+      operator: {
+        name: null,
+        confirmed: false,
+        confirmedAt: null,
+        delegatee: el('onbehalf').value || null,
+        amountUsdc: chosenAmount !== null ? units(chosenAmount, 6) : units(TARGET_USDC, 6),
+        deadline: null
+      },
+      claimedBasis: 'No 5,000 USDC drawdown is authorised by this report.',
+      verdict: verdictCode + ' — ' + fails + ' gate(s) failed, ' + opens + ' open',
+      gates: G.map(function (x) {
+        var simGate = x.n === 7 && S.sim;
+        return {
+          id: x.n,
+          name: x.name,
+          status: x.state.toUpperCase(),
+          evidence: plain(x.got),
+          need: x.need,
+          block: S.block,
+          readAt: x.n === 2 ? null : (simGate ? S.sim.at : (S.at || null)),
+          reason: x.state === 'pass' ? null : (x.state === 'fail' ? 'gate failed on the pinned-block read' : 'gate stays open: read unavailable or not confirmed'),
+          remediation: null
+        };
+      }),
+      reads: S.reads.map(function (r) {
+        return { section: r.section, label: r.label, contract: r.contract, call: r.call, args: r.args || '', block: r.block, readAt: r.at, status: r.ok ? 'read' : 'unavailable', detail: r.detail || null };
+      }),
+      values: collectValues(),
+      comparison: { previousGeneratedAt: null, previousPinnedBlock: null, changed: { gates: [], values: [] } },
+      authorisation: { drawdownAuthorised: false, signedBy: null, walletAction: 'none' }
+    };
+    report.comparison = compareReports(report, previous);
+    return report;
+  }
+  function reportValueText(entry) {
+    if (!entry) return '—';
+    if (entry.status === 'unavailable') return 'unavailable' + (entry.error ? ' · ' + entry.error : '');
+    var v = entry.value;
+    var text;
+    if (v && typeof v === 'object') {
+      try { text = JSON.stringify(v); } catch (e) { text = String(v); }
+    } else {
+      text = v === null || v === undefined ? 'null' : String(v);
+    }
+    return text.length > 220 ? text.slice(0, 217) + '…' : text;
+  }
+  function renderReport() {
+    var store = loadReports();
+    var history = store.history || [];
+    var saved = history[0] || null;
+    var ready = reportReady();
+    var pill = el('report-pill');
+    if (!store.ok) {
+      pill.textContent = 'Saved report: unavailable';
+      pill.className = 'pill unv';
+    } else if (saved) {
+      pill.textContent = 'Saved report: ' + utc(saved.generatedAt) + ' · block ' + saved.pinnedBlock + ' · ' + history.length + ' saved';
+      pill.className = 'pill ok';
+    } else {
+      pill.textContent = 'Saved report: none';
+      pill.className = 'pill';
+    }
+    el('report-save').disabled = !ready;
+    el('report-download').disabled = !(ready || saved);
+    var wrap = el('report-wrap');
+    if (!ready) {
+      if (!saved) {
+        wrap.innerHTML = '<p class="note">Read Mainnet first. The weekly report is built from the pinned block\'s reads and every read status.</p>';
+        return;
+      }
+      wrap.innerHTML = '<div class="kv">' +
+        '<div><b>Last saved report</b><span>' + esc(utc(saved.generatedAt)) + '</span></div>' +
+        '<div><b>Pinned block</b><span>' + esc(String(saved.pinnedBlock)) + '</span></div>' +
+        '<div><b>Verdict</b><span>' + esc(saved.verdict || '—') + '</span></div>' +
+        '<div><b>Reads</b><span>' + esc(String(saved.readsAnswered)) + ' answered · ' + esc(String(saved.readsUnavailable)) + ' unavailable</span></div>' +
+        '</div><p class="note">Read Mainnet to build a new report and compare it with this saved one. Download still exports the saved report as JSON.</p>';
+      return;
+    }
+    var report = S.report || buildReport(saved);
+    var comp = report.comparison || { changed: { gates: [], values: [] } };
+    var ch = comp.changed || { gates: [], values: [] };
+    var summary = kvTable([
+      ['Schema', esc(report.schema)],
+      ['Pinned block', esc(String(report.pinnedBlock))],
+      ['Block timestamp', report.blockTimestamp ? esc(utc(report.blockTimestamp)) : unv('not read')],
+      ['Read at', report.readAt ? esc(utc(report.readAt)) : unv('not read')],
+      ['Generated at', esc(utc(report.generatedAt))],
+      ['Verdict', esc(report.verdict)],
+      ['Reads answered', '<span class="ok">' + report.readsAnswered + '</span>'],
+      ['Reads unavailable', report.readsUnavailable ? '<span class="unv">' + report.readsUnavailable + '</span>' : '0'],
+      ['Previous saved report', comp.previousGeneratedAt ? esc(utc(comp.previousGeneratedAt)) + ' · block ' + esc(String(comp.previousPinnedBlock)) : 'none'],
+      ['Changed gates', String(ch.gates.length)],
+      ['Changed values', String(ch.values.length)]
+    ]);
+    var note = store.ok ? '' : '<p class="note unv">Local storage could not be read: ' + esc(store.error) + '. The current report can still be downloaded.</p>';
+    var gateTable = ch.gates.length
+      ? table(['Gate', 'Name', 'Previous', 'Current'], ch.gates.map(function (x) {
+          return [esc(String(x.id)), esc(x.name || ''), esc(x.previous || '—'), esc(x.current || '—')];
+        }))
+      : '<p class="note">No gate status changed from the previous saved report.</p>';
+    var valueTable = ch.values.length
+      ? table(['Value', 'Previous', 'Current'], ch.values.map(function (x) {
+          return ['<span class="mono">' + esc(x.key) + '</span>', esc(reportValueText(x.previous)), esc(reportValueText(x.current))];
+        }))
+      : '<p class="note">No value changed from the previous saved report.</p>';
+    wrap.innerHTML = note + summary +
+      '<h3>Changed gates</h3>' + gateTable +
+      '<h3>Changed values</h3>' + (ch.values.length ? '<div class="scroll">' + valueTable + '</div>' : valueTable) +
+      '<p class="note">The report JSON carries the pinned block, timestamp, every read with its status, the gates, every value and this comparison. Saved locally in this browser only; nothing is sent anywhere and no wallet is involved.</p>';
+  }
+  function saveWeeklyReport() {
+    if (!reportReady()) {
+      el('report-status').textContent = 'Read Mainnet first; nothing was saved.';
+      return;
+    }
+    var store = loadReports();
+    var history = store.history || [];
+    var previous = history[0] || null;
+    var report = buildReport(previous);
+    var next = [report].concat(history).slice(0, REPORT_LIMIT);
+    var saved = saveReports(next);
+    S.report = report;
+    if (!saved.ok) {
+      el('report-status').textContent = 'Could not save locally: ' + saved.error + '. The report is still available to download; nothing was sent.';
+    } else {
+      el('report-status').textContent = 'Saved locally at ' + utc(report.generatedAt) + ' for pinned block ' + report.pinnedBlock +
+        '. Previous saved report: ' + (previous ? utc(previous.generatedAt) + ' (block ' + previous.pinnedBlock + ')' : 'none') +
+        '. Nothing was sent and no wallet was involved.';
+    }
+    renderReport();
+  }
+  function downloadReport() {
+    var store = loadReports();
+    var saved = (store.history || [])[0] || null;
+    var report;
+    if (S.report && S.report.pinnedBlock === S.block && S.report.readAt === S.at) report = S.report;
+    else if (reportReady()) report = buildReport(saved);
+    else if (saved) report = saved;
+    else {
+      el('report-status').textContent = 'Read Mainnet first; there is no report to download.';
+      return;
+    }
+    var blob = new Blob([JSON.stringify(report, null, 2) + '\n'], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'ewb-readiness-report-' + String(report.pinnedBlock) + '-' + String(report.generatedAt || '').slice(0, 10) + '.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    el('report-status').textContent = 'Downloaded the report JSON for pinned block ' + report.pinnedBlock +
+      ' (' + report.readsAnswered + ' read(s) answered, ' + report.readsUnavailable + ' unavailable). Nothing was sent; no wallet was involved.';
+  }
+
   async function read() {
     var button = el('run');
     if (button.disabled) return;
     button.disabled = true;
     S.reads = []; S.results = {};
+    S.sim = null;
+    S.done = false;
+    S.report = null;
+    el('sim-run').disabled = true;
+    el('sim-wrap').innerHTML = '<p class="note">Gate 7 has no simulation yet: read Mainnet, enter a USDC amount, then press Simulate gate 7.</p>';
+    el('report-status').textContent = 'Reading Mainnet; the weekly report waits for the pinned block and every read.';
+    renderReport();
     var t = selfTest();
     el('sel-pill').textContent = 'Selector self-test: ' + (t.ok ? 'passed' : 'FAILED');
     el('sel-pill').className = 'pill ' + (t.ok ? 'ok' : 'bad');
@@ -379,7 +698,12 @@
     el('status').textContent = 'Reading chain and block…';
     var ch = await rpc('eth_chainId', []);
     var bn = await rpc('eth_blockNumber', []);
-    if (!bn.ok) { el('pin-pill').textContent = 'Block: Unavailable'; button.disabled = false; return; }
+    if (!bn.ok) {
+      el('pin-pill').textContent = 'Block: Unavailable';
+      button.disabled = false;
+      el('sim-run').disabled = true;
+      return;
+    }
     S.block = parseInt(bn.result, 16);
     var blk = await rpc('eth_getBlockByNumber', [tag(), false]);
     S.blockTime = blk.ok && blk.result && blk.result.timestamp ? new Date(parseInt(blk.result.timestamp, 16) * 1000).toISOString() : null;
@@ -466,9 +790,11 @@
     V.wethPrice = await call('Valuation', 'getAssetPrice(WETH)', A.aaveOracle, 'getAssetPrice(address)', [{ t: 'address', v: A.weth }], u, A.weth);
     V.usdcPrice = await call('Valuation', 'getAssetPrice(USDC)', A.aaveOracle, 'getAssetPrice(address)', [{ t: 'address', v: A.usdc }], u, A.usdc);
 
+    S.done = true;
     render();
     button.disabled = false;
     el('sim-run').disabled = !S.block;
+    el('report-status').textContent = 'Read complete at block ' + S.block + '. Save the weekly report or download its JSON; nothing is sent.';
   }
 
   // ── Gate 7: a read-only simulation of the draw ────────────────────
@@ -489,6 +815,7 @@
     if (button.disabled) return;
     button.disabled = true;
     S.sim = null;
+    S.report = null;
     if (!S.block || !S.results || !S.results.accounts) {
       el('sim-wrap').innerHTML = '<p class="note unv">Read Mainnet first: the simulation needs the pinned block and its reads.</p>';
       render();
@@ -808,6 +1135,7 @@
         esc(r.block ? String(r.block) : '—'), esc(utc(r.at)), stt];
     });
     el('ver-wrap').innerHTML = table(['Section', 'Value', 'Source contract', 'Call', 'Block', 'Read at', 'Status'], vrows);
+    renderReport();
   }
 
   function cfg(r, k) {
@@ -818,9 +1146,21 @@
     return '<div class="kv">' + pairs.map(function (p) { return '<div><b>' + esc(p[0]) + '</b><span>' + p[1] + '</span></div>'; }).join('') + '</div>';
   }
 
+  function clearSimulation() {
+    S.sim = null;
+    S.report = null;
+    el('sim-wrap').innerHTML = '<p class="note">Gate 7 has no simulation yet: read Mainnet, enter a USDC amount, then press Simulate gate 7.</p>';
+    if (S.block && S.done) render();
+    else renderReport();
+  }
   ['onbehalf', 'caller'].forEach(function (id) {
-    el(id).addEventListener('change', function () { S.sim = null; if (S.block) render(); });
+    el(id).addEventListener('change', clearSimulation);
   });
+  ['input', 'change'].forEach(function (ev) {
+    el('sim-usdc').addEventListener(ev, clearSimulation);
+  });
+  el('report-save').addEventListener('click', saveWeeklyReport);
+  el('report-download').addEventListener('click', downloadReport);
   el('sim-run').addEventListener('click', function () {
     simulateGate7().catch(function (e) {
       el('sim-wrap').innerHTML = '<p class="note unv">The simulation stopped: ' + esc(e && e.message ? e.message : String(e)) + '</p>';
@@ -837,6 +1177,7 @@
   var t = selfTest();
   el('sel-pill').textContent = 'Selector self-test: ' + (t.ok ? 'passed' : 'FAILED');
   el('sel-pill').className = 'pill ' + (t.ok ? 'ok' : 'bad');
+  renderReport();
 })();
 </script>
 </body>
