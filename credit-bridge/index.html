@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EWB credit bridge · read-only</title>
+<style>
+  body { margin: 0; padding: 16px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px; line-height: 1.5; color: #e6f3ee; background: #0b1113; }
+  h1 { font-size: 18px; margin: 0 0 6px; letter-spacing: .04em; }
+  h2 { font-size: 14px; margin: 22px 0 8px; letter-spacing: .04em; text-transform: uppercase; color: #9fe8cf; }
+  p { margin: 6px 0; }
+  .muted { color: #9fb8b0; font-size: 12px; }
+  .panel { border: 1px solid #24424a; border-radius: 12px; padding: 12px; margin: 10px 0; background: #0f1b1f; }
+  .row { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px dashed #1b3a34; }
+  .row:last-child { border-bottom: none; }
+  .row .k { color: #9fb8b0; flex: 0 0 46%; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+  .row .v { text-align: right; word-break: break-word; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; border: 1px solid #2c555f; font-size: 11px; }
+  .ok { color: #8ef0b8; border-color: #2d5c3e; }
+  .warn { color: #efc36e; border-color: #6d5327; }
+  .bad { color: #ef7b7b; border-color: #6d3030; }
+  input, button { font: inherit; min-height: 42px; border-radius: 10px; }
+  input { width: 100%; box-sizing: border-box; padding: 8px 10px; color: #e6f3ee; background: #0b1113; border: 1px solid #2c555f; margin: 6px 0; }
+  button { padding: 8px 14px; color: #0b1113; background: #8ef0b8; border: none; font-weight: 700; cursor: pointer; }
+  button:disabled { opacity: .55; cursor: default; }
+  .card { border: 1px solid #24424a; border-radius: 12px; padding: 12px; margin: 10px 0; background: #0d181c; }
+  .card h3 { margin: 0 0 6px; font-size: 13px; color: #d9f7ff; }
+  .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: #555; }
+  .swatch.ok { background: #8ef0b8; border: none; }
+  .swatch.warn { background: #efc36e; border: none; }
+  .swatch.bad { background: #ef7b7b; border: none; }
+  code { word-break: break-all; font-size: 11px; color: #b9e0d4; }
+  summary { cursor: pointer; color: #9fe8cf; font-size: 12px; }
+  pre { white-space: pre-wrap; word-break: break-all; font-size: 11px; background: #081012; border: 1px solid #1b3a34; border-radius: 8px; padding: 8px; }
+</style>
+</head>
+<body>
+<h1>EWB credit bridge</h1>
+<p class="muted">Read-only view of an EWBCreditBridge on Ethereum Mainnet (chain 1): configuration, locks, loans, USDC ledger and the unlock guard. No wallet, no key, no approval, no signature and no transaction. A value that does not answer prints Unavailable, never 0. Circle-held USDC is off-chain and has no address here, so it prints Unavailable.</p>
+
+<div class="panel">
+  <label for="bridge">Bridge address</label>
+  <input id="bridge" placeholder="0x… deployed EWBCreditBridge address — none is recorded yet" autocomplete="off" spellcheck="false">
+  <button id="read" type="button">Read bridge</button>
+  <p class="muted" id="status" role="status">Paste a bridge address and press Read bridge. Nothing is deployed or locked yet, so there is no bridge record to read until one is given.</p>
+  <p class="muted" id="pin"></p>
+  <p class="muted" id="selftest"></p>
+</div>
+
+<div id="out">
+  <div class="panel">
+    <h2>Configuration</h2>
+    <div id="config" class="muted">Not read.</div>
+  </div>
+  <div class="panel">
+    <h2>USDC ledger</h2>
+    <div id="ledger" class="muted">Not read.</div>
+  </div>
+  <div class="panel">
+    <h2>Loans and locks</h2>
+    <div id="loans" class="muted">Not read.</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ── RPC: two public endpoints, pinned to one block, no key, no wallet ──
+  var RPC = ["https://cloudflare-eth.com", "https://ethereum-rpc.publicnode.com"];
+
+  // ── keccak-256 ────────────────────────────────────────────────────────
+  var M = (1n << 64n) - 1n;
+  var RC = [0x0000000000000001n, 0x0000000000008082n, 0x800000000000808an, 0x8000000080008000n,
+    0x000000000000808bn, 0x0000000080000001n, 0x8000000080008081n, 0x8000000000008009n,
+    0x000000000000008an, 0x0000000000000088n, 0x0000000080008009n, 0x000000008000000an,
+    0x000000008000808bn, 0x800000000000008bn, 0x8000000000008089n, 0x8000000000008003n,
+    0x8000000000008002n, 0x8000000000000080n, 0x000000000000800an, 0x800000008000000an,
+    0x8000000080008081n, 0x8000000000008080n, 0x0000000080000001n, 0x8000000080008008n];
+  var RHO = [0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56, 14];
+  function rot(v, n) { if (n === 0) return v & M; var s = BigInt(n); return ((v << s) | (v >> (64n - s))) & M; }
+  function kf(Ast) {
+    var x, y, r, C, D, B, t;
+    for (r = 0; r < 24; r++) {
+      C = []; D = [];
+      for (x = 0; x < 5; x++) C[x] = Ast[x] ^ Ast[x + 5] ^ Ast[x + 10] ^ Ast[x + 15] ^ Ast[x + 20];
+      for (x = 0; x < 5; x++) D[x] = C[(x + 4) % 5] ^ rot(C[(x + 1) % 5], 1);
+      for (x = 0; x < 5; x++) for (y = 0; y < 5; y++) Ast[x + 5 * y] = (Ast[x + 5 * y] ^ D[x]) & M;
+      B = new Array(25);
+      for (x = 0; x < 5; x++) for (y = 0; y < 5; y++) B[y + 5 * ((2 * x + 3 * y) % 5)] = rot(Ast[x + 5 * y], RHO[x + 5 * y]);
+      for (x = 0; x < 5; x++) for (y = 0; y < 5; y++) {
+        t = B[((x + 1) % 5) + 5 * y];
+        Ast[x + 5 * y] = (B[x + 5 * y] ^ ((~t & M) & B[((x + 2) % 5) + 5 * y])) & M;
+      }
+      Ast[0] = (Ast[0] ^ RC[r]) & M;
+    }
+  }
+  function bytes(str) {
+    var o = [];
+    for (var i = 0; i < str.length; i++) {
+      var c = str.charCodeAt(i);
+      if (c < 0x80) o.push(c);
+      else if (c < 0x800) o.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+      else o.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    }
+    return o;
+  }
+  function keccak(str) {
+    var b = bytes(str), rate = 136, len = b.length;
+    var total = len + (rate - (len % rate));
+    var buf = new Uint8Array(total);
+    buf.set(b, 0); buf[len] = 0x01; buf[total - 1] |= 0x80;
+    var Ast = new Array(25); for (var i = 0; i < 25; i++) Ast[i] = 0n;
+    for (var off = 0; off < total; off += rate) {
+      for (var j = 0; j < rate; j++) Ast[j >> 3] = (Ast[j >> 3] ^ (BigInt(buf[off + j]) << BigInt(8 * (j & 7)))) & M;
+      kf(Ast);
+    }
+    var out = "";
+    for (var k = 0; k < 32; k++) {
+      var v = Number((Ast[k >> 3] >> BigInt(8 * (k & 7))) & 0xffn);
+      out += (v < 16 ? "0" : "") + v.toString(16);
+    }
+    return out;
+  }
+  function sel(sig) { return "0x" + keccak(sig).slice(0, 8); }
+  function selfTest() {
+    var c = [
+      ["keccak256(\"\")", keccak(""), "c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470"],
+      ["balanceOf(address)", sel("balanceOf(address)"), "0x70a08231"]
+    ];
+    var f = c.filter(function (x) { return x[1] !== x[2]; });
+    return { ok: f.length === 0, failed: f };
+  }
+
+  // ── encoding / decoding ────────────────────────────────────────────────
+  function w(v, t) {
+    if (t === "address") return String(v).toLowerCase().replace(/^0x/, "").padStart(64, "0");
+    if (t === "bool") return (v ? "1" : "0").padStart(64, "0");
+    return BigInt(v).toString(16).padStart(64, "0");
+  }
+  function enc(sig, args) {
+    var o = sel(sig).slice(2);
+    (args || []).forEach(function (a) { o += w(a.v, a.t || "uint256"); });
+    return "0x" + o;
+  }
+  function st(h) { return String(h || "").replace(/^0x/, ""); }
+  function ws(h) { var s = st(h), o = []; for (var i = 0; i + 64 <= s.length; i += 64) o.push(s.slice(i, i + 64)); return o; }
+  function u(h) { var x = ws(h); if (!x.length) throw new Error("empty return data"); return BigInt("0x" + x[0]); }
+  function boolv(h) { return u(h) !== 0n; }
+  function addr(h) { var x = ws(h); if (!x.length) throw new Error("empty return data"); return "0x" + x[0].slice(24); }
+  function same(a, b) { return String(a || "").toLowerCase() === String(b || "").toLowerCase(); }
+  function isAddr(a) { return /^0x[0-9a-fA-F]{40}$/.test(a || ""); }
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function short(a) { return a ? a.slice(0, 6) + "…" + a.slice(-4) : "—"; }
+  function fmt(raw, dec, digits) {
+    if (typeof raw === "bigint") return Number(raw) / Math.pow(10, dec);
+    return raw;
+  }
+  function units(raw, dec, digits) {
+    if (raw === null || raw === undefined) return "Unavailable";
+    var v = Number(raw) / Math.pow(10, dec);
+    if (!isFinite(v)) return "Unavailable";
+    return v.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  }
+  function utc(sec) {
+    if (sec === null || sec === undefined) return "Unavailable";
+    var d = new Date(Number(sec) * 1000);
+    if (isNaN(d.getTime())) return "Unavailable";
+    return d.toISOString().replace("T", " ").replace(".000Z", " UTC");
+  }
+
+  // ── reading ──────────────────────────────────────────────────────────
+  var S = { block: null, at: null, bridge: null };
+
+  async function rpc(method, params) {
+    var last = "no endpoint answered";
+    for (var i = 0; i < RPC.length; i++) {
+      try {
+        var res = await fetch(RPC[i], {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: method, params: params })
+        });
+        var json = await res.json();
+        if (json && json.error) { last = json.error.message || "rpc error"; continue; }
+        if (json && json.result !== undefined) return { ok: true, result: json.result, endpoint: RPC[i] };
+        last = "no result";
+      } catch (e) { last = e && e.message ? e.message : String(e); }
+    }
+    return { ok: false, error: last };
+  }
+
+  async function call(to, sig, args) {
+    var r = await rpc("eth_call", [{ to: to, data: enc(sig, args) }, S.block]);
+    if (!r.ok) return { ok: false, error: r.error };
+    return { ok: true, result: r.result };
+  }
+  async function readU(to, sig, args) {
+    var r = await call(to, sig, args);
+    if (!r.ok) return { ok: false, error: r.error };
+    try { return { ok: true, value: u(r.result), raw: r.result }; }
+    catch (e) { return { ok: false, error: e.message }; }
+  }
+  async function readB(to, sig, args) {
+    var r = await call(to, sig, args);
+    if (!r.ok) return { ok: false, error: r.error };
+    try { return { ok: true, value: boolv(r.result), raw: r.result }; }
+    catch (e) { return { ok: false, error: e.message }; }
+  }
+  async function readA(to, sig, args) {
+    var r = await call(to, sig, args);
+    if (!r.ok) return { ok: false, error: r.error };
+    try { return { ok: true, value: addr(r.result), raw: r.result }; }
+    catch (e) { return { ok: false, error: e.message }; }
+  }
+
+  function row(k, v, state) {
+    return '<div class="row"><span class="k">' + esc(k) + '</span><span class="v">' +
+      (state ? '<span class="pill ' + state + '">' + esc(v) + "</span>" : esc(v)) + "</span></div>";
+  }
+  function valueText(r, dec, digits, suffix) {
+    return r.ok ? (units(r.value, dec, digits) + (suffix ? " " + suffix : "")) : "Unavailable — " + r.error;
+  }
+  function addrText(r) { return r.ok ? r.value : "Unavailable — " + r.error; }
+
+  async function readBridge() {
+    var raw = document.getElementById("bridge").value.trim();
+    var bridge = raw && raw.toLowerCase().startsWith("0x") ? raw : "0x" + raw;
+    if (!isAddr(bridge)) {
+      document.getElementById("status").textContent = "Enter a 0x… bridge address. Nothing is deployed or locked yet.";
+      return;
+    }
+    var btn = document.getElementById("read");
+    btn.disabled = true;
+    document.getElementById("status").textContent = "Reading chain, block and bridge…";
+    document.getElementById("config").textContent = "Reading…";
+    document.getElementById("ledger").textContent = "Reading…";
+    document.getElementById("loans").textContent = "Reading…";
+
+    var ch = await rpc("eth_chainId", []);
+    var bn = await rpc("eth_blockNumber", []);
+    if (!bn.ok) {
+      document.getElementById("status").textContent = "Unavailable — no block number: " + bn.error;
+      btn.disabled = false;
+      return;
+    }
+    S.block = bn.result;
+    var blk = await rpc("eth_getBlockByNumber", [bn.result, false]);
+    var blockNum = BigInt(bn.result).toString();
+    var blockTs = blk.ok && blk.result && blk.result.timestamp ? BigInt(blk.result.timestamp).toString() : null;
+    S.at = blockTs ? utc(blockTs) : null;
+    document.getElementById("pin").textContent = "Chain " + (ch.ok ? BigInt(ch.result).toString() : "Unavailable") +
+      " · block " + blockNum + (S.at ? " · " + S.at : " · block time Unavailable") +
+      " · local read " + new Date().toISOString().replace("T", " ").replace(/\..*$/, " UTC");
+
+    var code = await rpc("eth_getCode", [bridge, S.block]);
+    if (!code.ok || !code.result || code.result === "0x") {
+      document.getElementById("status").textContent = "No contract code at " + bridge + " at block " + blockNum +
+        (code.ok ? "" : " — " + code.error) + ". Nothing is deployed at that address; nothing is shown as zero.";
+      btn.disabled = false;
+      return;
+    }
+
+    var names = {
+      owner: "owner()", vault: "vault()", oracle: "oracle()", usdc: "usdc()",
+      fundingAddress: "fundingAddress()", ltvBps: "ltvBps()", maxPerLockUsdc: "maxPerLockUsdc()",
+      maxDeviationBps: "maxDeviationBps()", termSeconds: "termSeconds()", usdcDecimals: "usdcDecimals()",
+      paused: "paused()", loanCount: "loanCount()", totalPrincipalUsdc: "totalPrincipalUsdc()",
+      totalOutstandingUsdc: "totalOutstandingUsdc()", totalRepaidUsdc: "totalRepaidUsdc()",
+      totalRecoveredUsdc: "totalRecoveredUsdc()", totalWrittenOffUsdc: "totalWrittenOffUsdc()"
+    };
+    var cfg = {};
+    var p = {};
+    Object.keys(names).forEach(function (k) {
+      if (k === "owner" || k === "vault" || k === "oracle" || k === "usdc" || k === "fundingAddress") {
+        p[k] = readA(bridge, names[k], []);
+      } else if (k === "paused") {
+        p[k] = readB(bridge, names[k], []);
+      } else {
+        p[k] = readU(bridge, names[k], []);
+      }
+    });
+    var keys = Object.keys(p);
+    for (var i = 0; i < keys.length; i++) cfg[keys[i]] = await p[keys[i]];
+    S.bridge = bridge;
+
+    var c = "";
+    c += row("Bridge (read at block " + blockNum + ")", bridge);
+    c += row("owner()", addrText(cfg.owner));
+    c += row("vault() · the minting-rights vault read", addrText(cfg.vault));
+    c += row("oracle() · the Gorilla Oracle read", addrText(cfg.oracle));
+    c += row("usdc() · USDC token read", addrText(cfg.usdc));
+    c += row("fundingAddress() · the USDC facility address", addrText(cfg.fundingAddress));
+    c += row("ltvBps()", cfg.ltvBps.ok ? (cfg.ltvBps.value.toString() + " bps") : "Unavailable — " + cfg.ltvBps.error);
+    c += row("maxPerLockUsdc()", valueText(cfg.maxPerLockUsdc, 6, 2, "USDC"));
+    c += row("maxDeviationBps()", cfg.maxDeviationBps.ok ? (cfg.maxDeviationBps.value.toString() + " bps") : "Unavailable — " + cfg.maxDeviationBps.error);
+    c += row("termSeconds()", cfg.termSeconds.ok ? (cfg.termSeconds.value.toString() + " s") : "Unavailable — " + cfg.termSeconds.error);
+    c += row("usdcDecimals()", cfg.usdcDecimals.ok ? cfg.usdcDecimals.value.toString() : "Unavailable — " + cfg.usdcDecimals.error);
+    c += row("paused()", cfg.paused.ok ? (cfg.paused.value ? "true" : "false") : "Unavailable — " + cfg.paused.error);
+    document.getElementById("config").innerHTML = c;
+
+    // USDC ledger: Circle-held has no address here.
+    var usdcAddr = cfg.usdc.ok ? cfg.usdc.value : null;
+    var funding = cfg.fundingAddress.ok ? cfg.fundingAddress.value : null;
+    var l = "";
+    l += row("Issued or held by Circle", "Unavailable — no Circle address is recorded in the bridge; Circle holds it off-chain", "warn");
+    var fundingBal = { ok: false, error: "not read" };
+    var bridgeBal = { ok: false, error: "not read" };
+    if (usdcAddr && isAddr(usdcAddr)) {
+      fundingBal = funding && isAddr(funding)
+        ? await readU(usdcAddr, "balanceOf(address)", [{ v: funding, t: "address" }])
+        : { ok: false, error: "no funding address" };
+      bridgeBal = await readU(usdcAddr, "balanceOf(address)", [{ v: bridge, t: "address" }]);
+    }
+    l += row("Received by the project · USDC.balanceOf(fundingAddress)", valueText(fundingBal, 6, 2, "USDC"));
+    l += row("USDC held by the bridge · USDC.balanceOf(bridge)", valueText(bridgeBal, 6, 2, "USDC"));
+    l += row("Allocated to borrowers · totalPrincipalUsdc()", valueText(cfg.totalPrincipalUsdc, 6, 2, "USDC"));
+    l += row("Outstanding borrower debt · totalOutstandingUsdc()", valueText(cfg.totalOutstandingUsdc, 6, 2, "USDC"));
+    l += row("Repaid · totalRepaidUsdc()", valueText(cfg.totalRepaidUsdc, 6, 2, "USDC"));
+    l += row("Recovered after default · totalRecoveredUsdc()", valueText(cfg.totalRecoveredUsdc, 6, 2, "USDC"));
+    l += row("Written off · totalWrittenOffUsdc()", valueText(cfg.totalWrittenOffUsdc, 6, 2, "USDC"));
+    if (cfg.loanCount.ok && cfg.totalPrincipalUsdc.ok && cfg.totalOutstandingUsdc.ok &&
+        cfg.totalRepaidUsdc.ok && cfg.totalRecoveredUsdc.ok && cfg.totalWrittenOffUsdc.ok) {
+      var allocated = cfg.totalPrincipalUsdc.value;
+      var settled = cfg.totalRepaidUsdc.value + cfg.totalRecoveredUsdc.value + cfg.totalWrittenOffUsdc.value;
+      var reconcile = allocated === settled + cfg.totalOutstandingUsdc.value;
+      l += row("Reconcile · allocated = repaid + recovered + written off + outstanding",
+        reconcile ? "PASS" : "MISMATCH — allocated " + allocated.toString() + ", settled " + settled.toString() +
+        ", outstanding " + cfg.totalOutstandingUsdc.value.toString(), reconcile ? "ok" : "bad");
+    } else {
+      l += row("Reconcile", "Unavailable — a total did not answer", "warn");
+    }
+    if (fundingBal.ok && cfg.totalOutstandingUsdc.ok) {
+      l += row("Facility balance covers outstanding",
+        fundingBal.value >= cfg.totalOutstandingUsdc.value ? "PASS" : "SHORT",
+        fundingBal.value >= cfg.totalOutstandingUsdc.value ? "ok" : "warn");
+    }
+    document.getElementById("ledger").innerHTML = l;
+
+    var loansOut = "";
+    if (!cfg.loanCount.ok) {
+      loansOut = '<p class="muted">loanCount() Unavailable — ' + esc(cfg.loanCount.error) + "</p>";
+    } else if (cfg.loanCount.value === 0n) {
+      loansOut = '<p class="muted">No loan is recorded on this bridge at block ' + blockNum +
+        ". Nothing is locked or financed yet.</p>";
+    } else {
+      var n = cfg.loanCount.value;
+      for (var id = 1n; id <= n; id++) {
+        var r = await call(bridge, "loans(uint256)", [{ v: id, t: "uint256" }]);
+        if (!r.ok) {
+          loansOut += '<div class="card"><h3>Loan #' + id.toString() + "</h3>" +
+            row("Status", "Unavailable — " + r.error, "warn") + "</div>";
+          continue;
+        }
+        var words = ws(r.result);
+        if (words.length < 13) {
+          loansOut += '<div class="card"><h3>Loan #' + id.toString() + "</h3>" +
+            row("Status", "Unavailable — loans() returned " + words.length + " words, not 13", "warn") + "</div>";
+          continue;
+        }
+        var lockId = BigInt("0x" + words[0]);
+        var borrower = "0x" + words[1].slice(24);
+        var principal = BigInt("0x" + words[2]);
+        var outstanding = BigInt("0x" + words[3]);
+        var repaid = BigInt("0x" + words[4]);
+        var recovered = BigInt("0x" + words[5]);
+        var writtenOff = BigInt("0x" + words[6]);
+        var faceETH = BigInt("0x" + words[7]);
+        var faceUSD = BigInt("0x" + words[8]);
+        var fundedAt = BigInt("0x" + words[9]);
+        var dueAt = BigInt("0x" + words[10]);
+        var closed = BigInt("0x" + words[11]) !== 0n;
+        var defaulted = BigInt("0x" + words[12]) !== 0n;
+        var guard = await readB(bridge, "canUnlock(uint256)", [{ v: lockId, t: "uint256" }]);
+
+        loansOut += '<div class="card"><h3>Loan #' + id.toString() + " · vault lock #" + lockId.toString() + "</h3>";
+        loansOut += row("Borrower", borrower);
+        loansOut += row("USDC principal", units(principal, 6, 2, "USDC"));
+        loansOut += row("USDC outstanding", units(outstanding, 6, 2, "USDC"));
+        loansOut += row("USDC repaid", units(repaid, 6, 2, "USDC"));
+        loansOut += row("USDC recovered after default", units(recovered, 6, 2, "USDC"));
+        loansOut += row("USDC written off", units(writtenOff, 6, 2, "USDC"));
+        loansOut += row("Recorded face (snapshot at finance)", units(faceETH, 18, 4, "ETH") + " · " + units(faceUSD, 8, 2, "USD"));
+        loansOut += row("Face is a recorded valuation, not ETH held or USDC", "not redeemable ETH and not a Circle guarantee", "warn");
+        loansOut += row("Funded at", utc(fundedAt));
+        loansOut += row("Due at", utc(dueAt) + (BigInt(blockTs || "0") > dueAt ? " · past due" : ""));
+        loansOut += row("Closed / defaulted", (closed ? "closed" : "open") + " / " + (defaulted ? "defaulted" : "not defaulted"),
+          closed ? "ok" : (defaulted ? "bad" : "warn"));
+        loansOut += row("canUnlock(lock #" + lockId.toString() + ") · unlock guard",
+          guard.ok ? (guard.value ? "true — no USDC outstanding on this lock" : "false — USDC outstanding; beforeUnlock reverts DebtOutstanding") : "Unavailable — " + guard.error,
+          guard.ok ? (guard.value ? "ok" : "warn") : "warn");
+        loansOut += row("Lock active in the vault", "Not read here — the bridge stores the face snapshot, not the vault lock state", "warn");
+        loansOut += "</div>";
+      }
+    }
+    document.getElementById("loans").innerHTML = loansOut;
+    document.getElementById("status").textContent = "Read complete at block " + blockNum + (S.at ? " (" + S.at + ")" : "") +
+      ". Read-only: nothing signed, approved or sent.";
+    btn.disabled = false;
+  }
+
+  var st0 = selfTest();
+  document.getElementById("selftest").textContent = st0.ok ? "Selector self-test: passed" : "Selector self-test failed: " + JSON.stringify(st0.failed);
+  document.getElementById("read").addEventListener("click", readBridge);
+  if (/^0x[0-9a-fA-F]{40}$/.test(location.hash.replace("#", ""))) {
+    document.getElementById("bridge").value = location.hash.replace("#", "");
+  }
+})();
+</script>
+</body>
+</html>
