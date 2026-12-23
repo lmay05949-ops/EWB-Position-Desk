@@ -15,11 +15,14 @@
     delta: '0x173ee583c3263fbe41ac08b25484e9798102c12d',
     bridge: '0xb4145e014a8338531f136fe73ecfed0dd452ba57',
     mintVault: '0x2e4c26b33ae96823e1c37cdbcb28df0169a2738d',
-    whale: '0x7048fdfa11f70b7f4cd08ba5e8f7f299dcb07529'
+    whale: '0x7048fdfa11f70b7f4cd08ba5e8f7f299dcb07529',
+    whaleClone: '0x7b9fe9a6965f6b4878821ee2bbee84c641639a08',
+    revenueRouter: '0xc810418cfb38e4b6cfe7cc0acb1bb4d0cf318c80'
   });
   const AMOUNT = 10000000000n, HF_FLOOR = 2000000000000000000n;
   const ENDPOINT = 'https://ethereum-rpc.publicnode.com';
-  const DEFAULT_TOKEN = '638';
+  const DEFAULT_TOKEN = '6234';
+  const RECORDED_IDS = Object.freeze(['638','6234','4283','5919','6037','9332','9246','8949']);
   const blockers = Object.freeze([
     'Existing deed ownership, authorised ERC-6551 account and debt-linked lock deployment are unverified.',
     'Existing deployed drawdown adapter and borrower/delegatee authority are unverified.',
@@ -138,11 +141,14 @@
     const getA = async (to,data) => addrVal(await getU(to,data));
     const tokenArg = uintWord(id);
     await Promise.all([code(A.collection),code(A.weth)]);
-    const owner = await getA(A.collection,'0x6352211e'+tokenArg);
+    let owner=null, ownerIssue=null;
+    try { owner=address(await getA(A.collection,'0x6352211e'+tokenArg)); }
+    catch(error){ ownerIssue=error.message; }
+
     const walletWeth = await getU(A.weth,calldata('0x70a08231',A.recipient));
     const walletApproval = await getU(A.weth,calldata('0xdd62ed3e',A.recipient,A.pool));
     const result = {block:height,timestamp:stamp,hash:head.hash,tokenId:id,owner,ownerMatches:owner===A.recipient,
-      walletWeth,walletApproval,policy,delegatee,account:null,position:null,existingLock:null,policyIssue:null,adapterIssue:null,
+      walletWeth,walletApproval,policy,delegatee,ownerIssue,account:null,position:null,existingLock:null,cloneLock:null,routerTba:null,routerStatus:'unavailable',accountSource:null,policyIssue:null,adapterIssue:null,
       execution:'BLOCKED'};
     // The legacy vault read is an observation, not proof of custody or a deployable route.
     try {
@@ -151,7 +157,22 @@
       if (flag > 1n) throw Error('Invalid lock flag');
       result.existingLock = {vault:A.whale,lockId:legacyId,locked:flag===1n};
     } catch (_) { /* unavailable, never zero */ }
-    if (policy) {
+    try {
+      const cloneId=await getU(A.whaleClone,'0x63ee75fd'+tokenArg);
+      const flag=await getU(A.whaleClone,'0xa6cd5f88'+tokenArg);
+      if(flag>1n)throw Error('Invalid clone flag');
+      result.cloneLock={vault:A.whaleClone,lockId:cloneId,locked:flag===1n};
+    } catch (_) { /* unverified clone observation only */ }
+    // Existing system directory, not an authoritative registry search.
+    // A zero mapping does not rule out accounts created independently.
+    try {
+      const mapped=await getA(A.revenueRouter,'0x674cc378'+tokenArg);
+      if(BigInt(mapped)===0n){result.routerStatus='not recorded';}
+      else { result.routerTba=address(mapped);result.routerStatus='recorded'; }
+    } catch (_) { /* unavailable */ }
+    if (owner!==A.recipient) {
+      result.policyIssue='Deed owner is not verified as the intended wallet; account inspection blocked';
+    } else if (policy) {
       try {
         await code(policy);
         const [collection,reg,debt,policyOwner,implementation,account] = await Promise.all(
@@ -166,7 +187,7 @@
         const lock = await getU(policy,calldata('0xcbf9fe5f',account));
         const expires = await getU(policy,calldata('0xa87644c8',account));
         if (lock>1n || (lock===1n && expires===0n)) throw Error('Invalid lock state');
-        result.account=account;result.locked=lock===1n;result.expires=expires;
+        result.account=account;result.accountSource='policy accountOf';result.locked=lock===1n;result.expires=expires;
         result.accountWeth=await getU(A.weth,calldata('0x70a08231',account));
         // Reuse the existing market reader, but force its "latest" block to the
         // original head. Its end-of-read reorg check still queries the node.
@@ -177,7 +198,12 @@
         result.policyIssue=error.message;result.account=null;result.position=null;result.locked=null;result.expires=null;result.accountWeth=null;
       }
     }
-    if (!policy && accountCandidate) {
+    if (!policy && owner===A.recipient && !accountCandidate && result.routerTba) {
+      accountCandidate=result.routerTba;result.accountSource='existing revenue router tokenTBA mapping';
+    }
+    if (!policy && owner===A.recipient && accountCandidate) {
+      if(!result.accountSource)result.accountSource='user-supplied candidate';
+
       try {
         await code(accountCandidate);
         const binding=words(await call(accountCandidate,'0xfc0c546a'),3);
@@ -218,6 +244,9 @@
           body: JSON.stringify({jsonrpc:'2.0', id:reqId, method, params}), signal: controller.signal, credentials:'omit'});
         if (!response.ok) throw Error('RPC HTTP ' + response.status);
         const body = await response.json();
+        if(body?.id===reqId && body?.jsonrpc==='2.0' && body?.error &&
+          typeof body.error.message==='string' && body.error.message.includes('ERC721: owner query for nonexistent token'))
+          throw Error('EWB collection reports nonexistent minted token');
         if (body?.id !== reqId || body?.jsonrpc !== '2.0' || body?.error || !Object.prototype.hasOwnProperty.call(body, 'result')) throw Error('RPC result unavailable');
         return body.result;
       } finally { clearTimeout(timer); }
@@ -227,5 +256,5 @@
     const s = n.toString().padStart(decimals + 1, '0');
     return decimals ? s.slice(0, -decimals) + '.' + s.slice(-decimals) : s;
   }
-  return Object.freeze({A, AMOUNT, HF_FLOOR, ENDPOINT, blockers, DEFAULT_TOKEN, deedId, reviewPayload, inspect, inspectDeed, makeRpc, projection, units, address});
+  return Object.freeze({A, AMOUNT, HF_FLOOR, ENDPOINT, blockers, DEFAULT_TOKEN, RECORDED_IDS, deedId, reviewPayload, inspect, inspectDeed, makeRpc, projection, units, address});
 });

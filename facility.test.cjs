@@ -38,7 +38,7 @@ function mock(opts={}) {
   return {rpc,calls};
 }
 test('fixed 10k facility, variable debt, exact units and 2.0 floor; static review cannot be signed', () => {
- const p=f.reviewPayload();assert.equal(p.requestedAmountUSDC,'10000');assert.equal(p.amountBaseUnits,'10000000000');assert.equal(p.chainId,1);assert.equal(p.debtMode,2);assert.equal(p.minimumProjectedHealthFactor,'2.0');assert.equal(p.execution,'BLOCKED');assert.equal(p.executable,false);assert.equal(p.transactionRequest,null);assert.equal(p.calldata,null);assert.equal(p.security.tokenAddress,null);assert.equal(p.security.type,'ERC-6551');assert.equal(p.security.tokenId,'638');assert.equal(p.simulation.status,'BLOCKED');assert.deepEqual(JSON.parse(fs.readFileSync('aave-sign-payload.json','utf8')),p);
+ const p=f.reviewPayload();assert.equal(p.requestedAmountUSDC,'10000');assert.equal(p.amountBaseUnits,'10000000000');assert.equal(p.chainId,1);assert.equal(p.debtMode,2);assert.equal(p.minimumProjectedHealthFactor,'2.0');assert.equal(p.execution,'BLOCKED');assert.equal(p.executable,false);assert.equal(p.transactionRequest,null);assert.equal(p.calldata,null);assert.equal(p.security.tokenAddress,null);assert.equal(p.security.type,'ERC-6551');assert.equal(p.security.tokenId,'6234');assert.equal(p.simulation.status,'BLOCKED');assert.deepEqual(JSON.parse(fs.readFileSync('aave-sign-payload.json','utf8')),p);
 });
 test('zero collateral cannot pass HF or capacity',()=>{const p=f.projection([0n,0n,0n,0n,0n,0n],100000000n);assert.equal(p.hf,0n);assert.equal(p.hfOk,false);assert.equal(p.capacityOk,false);});
 test('projection counts existing debt and rounds added debt upward',()=>{const p=f.projection([3000000000000n,500000000000n,2200000000000n,8000n,7500n,0n],100000001n);assert.equal(p.debtAdded,1000000010000n);assert.equal(p.hfOk,false);assert.equal(p.capacityOk,true);});
@@ -78,7 +78,8 @@ function deedMock(opts={}){
   if(method!=='eth_call')return base.rpc(method,params);
   assert.equal(params[1],head.number);
   const [{to,data}]=params, sig=data.slice(0,10);
-  if(sig==='0x6352211e'){assert.equal(to,f.A.collection);assert.equal(BigInt('0x'+data.slice(10)),638n);return abi(f.A.recipient);}
+  if(sig==='0x6352211e'){assert.equal(to,f.A.collection);assert.equal(BigInt('0x'+data.slice(10)),638n);if(opts.nonexistent)throw Error('EWB collection reports nonexistent minted token');return abi(opts.otherOwner||f.A.recipient);}
+  if(sig==='0x674cc378')return abi(opts.routerAccount||0);
   if(sig==='0xdd62ed3e')return abi((1n<<256n)-1n);
   if(sig==='0x63ee75fd'||sig==='0xa6cd5f88')return abi(0);
   if(sig==='0x697b2365')return abi(f.A.collection);
@@ -123,4 +124,26 @@ test('frozen tokens rejected before network; review rejects too',async()=>{
 test('wrong genesis and reorg invalidate deed diagnostics',async()=>{
  await assert.rejects(f.inspectDeed(deedMock({badGenesis:true}).rpc,638,null,null,NOW),/genesis mismatch/);
  await assert.rejects(f.inspectDeed(deedMock({reorg:true}).rpc,638,null,null,NOW),/Pinned block changed/);
+});
+
+test('missing minted deed is explicit and still reports wallet WETH and approval; no account inspected',async()=>{
+ const r=await f.inspectDeed(deedMock({nonexistent:true}).rpc,638,null,null,NOW);
+ assert.equal(r.owner,null);assert.match(r.ownerIssue,/nonexistent/);assert.equal(r.walletWeth,0n);
+ assert.equal(r.account,null);assert.equal(r.position,null);assert.equal(r.execution,'BLOCKED');
+});
+test('registered Revenue Router TBA is observed and validated, never treated as a verified lock',async()=>{
+ const r=await f.inspectDeed(deedMock({routerAccount:deedAccount}).rpc,638,null,null,NOW);
+ assert.equal(r.routerTba,deedAccount);assert.equal(r.account,deedAccount);assert.match(r.accountSource,/router/);assert.equal(r.locked,null);assert.equal(r.execution,'BLOCKED');
+});
+test('zero router mapping is not proof of absence and no old vault fallback',async()=>{
+ const r=await f.inspectDeed(deedMock().rpc,638,null,null,NOW);
+ assert.equal(r.routerStatus,'not recorded');assert.equal(r.routerTba,null);assert.equal(r.account,null);
+});
+test('other deed owner blocks the account even when a router address is recorded',async()=>{
+ const r=await f.inspectDeed(deedMock({routerAccount:deedAccount,otherOwner:implementation}).rpc,638,null,null,NOW);
+ assert.equal(r.ownerMatches,false);assert.equal(r.account,null);assert.equal(r.position,null);
+});
+test('RPC transports surface the specific nonexistent-token revert, not a zero balance',async()=>{
+ const rpc=f.makeRpc(async()=>({ok:true,json:async()=>({jsonrpc:'2.0',id:1,error:{code:3,message:'execution reverted: ERC721: owner query for nonexistent token'}})}));
+ await assert.rejects(rpc('eth_call',[]),/nonexistent minted token/);
 });

@@ -112,7 +112,8 @@
     <p class="note">Inspect one existing deed at a time. The deed does not itself fund Aave. Direct WETH, approval, Aave-supplied WETH and EWB lock state are distinct. No account creation, new lock, approval or signing is performed. PublicNode is a shared read-only provider.</p>
     <div class="bar">
       <label for="facility-token">EWB deed token ID</label>
-      <input id="facility-token" value="638" inputmode="numeric" spellcheck="false" autocomplete="off" style="width:110px">
+      <input id="facility-token" value="6234" list="facility-known-deeds" inputmode="numeric" spellcheck="false" autocomplete="off" style="width:110px">
+      <datalist id="facility-known-deeds"><option value="6234">Previously recorded spare</option><option value="4283"></option><option value="5919"></option><option value="6037"></option><option value="9332"></option><option value="9246"></option><option value="8949"></option></datalist>
       <label for="facility-account">Existing token-bound account (public address, optional)</label>
       <input id="facility-account" spellcheck="false" autocomplete="off" placeholder="Not yet verified" style="max-width:100%;width:360px">
       <label for="facility-policy">Existing debt-linked lock contract (public address, if deployed)</label>
@@ -121,7 +122,7 @@
       <input id="facility-adapter" spellcheck="false" autocomplete="off" placeholder="Not yet verified" style="max-width:100%;width:360px">
       <button id="facility-read" type="button">Read deed &amp; Aave position</button>
     </div>
-    <p class="note" id="facility-read-state" role="status">No live read yet. Deed ownership, lock and WETH not verified.</p>
+    <p class="note" id="facility-read-state" role="status">No live read yet. #6234 is a read-only candidate, not a pledge. Select another deed or enter its token ID.</p>
     <p class="note"><a id="facility-debt-link" hidden target="_blank" rel="noopener noreferrer">Live USDC variable debt token · Etherscan</a></p>
     <div class="kv">
       <div><b>1. Deed &amp; ERC-6551 account</b><p class="note" id="facility-deed-data">Not verified.</p></div>
@@ -130,7 +131,7 @@
       <div><b>4. Drawdown · blocked</b><p class="note" id="facility-draw-data">Not verified.</p></div>
       <div><b>5. Debt, lock &amp; release</b><p class="note" id="facility-repay-data">Not verified.</p></div>
     </div>
-    <p class="note">An existing account can be inspected without a lock. A deployed policy address is needed to resolve and check a debt-linked lock's accountOf mapping. A reported ABI match is not verified deployment or enforcement. The source prototype blocks account execution when locked: initial WETH supply and delegation must precede that lock. Existing debt and other encumbrances must be verified before any new commitment. Tokens 636 and 640 remain excluded from this facility.</p>
+    <p class="note">The previous #638 selection reverted on ownerOf at block 26694839; choose a minted candidate and re-read. The selector is a list of previously observed owned NFTs, not proof of present eligibility. The desk checks the existing Revenue Router tokenTBA directory automatically. A zero entry is not proof that no account exists elsewhere. An existing account can be inspected without a lock. A deployed policy address is needed to resolve and check a debt-linked lock's accountOf mapping. A reported ABI match is not verified deployment or enforcement. The source prototype blocks account execution when locked: initial WETH supply and delegation must precede that lock. Existing debt and other encumbrances must be verified before any new commitment. Tokens 636 and 640 remain excluded from this facility.</p>
     <div class="bar">
       <button id="facility-copy" type="button">Copy non-executable 10,000 USDC review</button>
       <a href="https://etherscan.io/address/0x87870bca3f3fd6335c3f4ce8392d69350b4fa4e2#readProxyContract" target="_blank" rel="noopener noreferrer">Aave Pool · Etherscan contract panel</a>
