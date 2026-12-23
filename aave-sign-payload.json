@@ -1,5 +1,5 @@
 {
-  "schema": "ewb-facility-review-v1",
+  "schema": "ewb-facility-review-v2",
   "execution": "BLOCKED",
   "executable": false,
   "signed": false,
@@ -10,9 +10,12 @@
   "loanAsset": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
   "collateralAsset": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
   "security": {
-    "type": "ERC-20",
+    "type": "ERC-6551",
     "symbol": "EWB",
+    "collection": "0x0c06d6a17eb208a9bc7bd698eb6f22379209e3a4",
+    "tokenId": "638",
     "tokenAddress": null,
+    "tokenBoundAccount": null,
     "enforcementContract": null
   },
   "debtMode": 2,
@@ -30,10 +33,10 @@
   "calldata": null,
   "nonce": null,
   "blockers": [
-    "Private funding vault and authorised external WETH collateral owner are unverified.",
+    "Existing deed ownership, authorised ERC-6551 account and debt-linked lock deployment are unverified.",
     "Existing deployed drawdown adapter and borrower/delegatee authority are unverified.",
-    "EWB ERC-20 identity, custody/lien and enforceable default recovery are unverified.",
-    "Repayment accounting and payout wiring of the secured route are unverified.",
+    "Lock implementation, prior encumbrances and enforceable recovery are unverified; deed face value is not WETH.",
+    "Actual WETH supply, repayment accounting and atomic payout wiring are unverified.",
     "Exact secured transaction simulation has not run."
   ]
 }

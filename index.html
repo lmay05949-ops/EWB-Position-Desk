@@ -104,48 +104,40 @@
     <div class="kv">
       <div><b>Proposed drawdown</b><span style="font-size:23px">10,000 USDC</span></div>
       <div><b>Network / debt</b><span>Ethereum Mainnet · variable</span></div>
-      <div><b>Collateral / security</b><span>WETH / EWB ERC-20 (unverified)</span></div>
+      <div><b>Collateral / security</b><span>WETH / EWB ERC-6551 deed (unverified)</span></div>
       <div><b>Minimum projected HF</b><span>2.0</span></div>
       <div><b>Intended Ballet payout</b><span>0xc82A59594560A3010F336ebe2e9CC4794DCD46cf</span></div>
-      <div><b>Execution</b><span>BLOCKED · funding and secured route unverified</span></div>
+      <div><b>Execution</b><span>BLOCKED · no executable transaction</span></div>
     </div>
-    <p class="note">Read Ethereum directly through Allnodes PublicNode (shared, read-only). Your private managed node is not connected. No separate dApp or wallet connector. EWB security is separate from Aave collateral.</p>
+    <p class="note">Inspect one existing deed at a time. The deed does not itself fund Aave. Direct WETH, approval, Aave-supplied WETH and EWB lock state are distinct. No account creation, new lock, approval or signing is performed. PublicNode is a shared read-only provider.</p>
     <div class="bar">
-      <label for="facility-delegator">Collateral candidate (public address)</label>
-      <input id="facility-delegator" value="0x173ee583c3263fBe41ac08B25484E9798102C12D" spellcheck="false" autocomplete="off" style="max-width:100%;width:360px">
-      <label for="facility-adapter">Historical candidate delegatee (not authorised by this page)</label>
-      <input id="facility-adapter" value="0x2E4C26B33Ae96823e1C37cDbCB28dF0169A2738D" spellcheck="false" autocomplete="off" style="max-width:100%;width:360px">
-      <button id="facility-read" type="button">Read facility preflight</button>
+      <label for="facility-token">EWB deed token ID</label>
+      <input id="facility-token" value="638" inputmode="numeric" spellcheck="false" autocomplete="off" style="width:110px">
+      <label for="facility-account">Existing token-bound account (public address, optional)</label>
+      <input id="facility-account" spellcheck="false" autocomplete="off" placeholder="Not yet verified" style="max-width:100%;width:360px">
+      <label for="facility-policy">Existing debt-linked lock contract (public address, if deployed)</label>
+      <input id="facility-policy" spellcheck="false" autocomplete="off" placeholder="Not yet verified" style="max-width:100%;width:360px">
+      <label for="facility-adapter">Existing Aave delegatee (public address, if deployed)</label>
+      <input id="facility-adapter" spellcheck="false" autocomplete="off" placeholder="Not yet verified" style="max-width:100%;width:360px">
+      <button id="facility-read" type="button">Read deed &amp; Aave position</button>
     </div>
-    <p class="note" id="facility-read-state" role="status">No live read yet. Funding and secured execution not verified.</p>
+    <p class="note" id="facility-read-state" role="status">No live read yet. Deed ownership, lock and WETH not verified.</p>
     <p class="note"><a id="facility-debt-link" hidden target="_blank" rel="noopener noreferrer">Live USDC variable debt token · Etherscan</a></p>
     <div class="kv">
-      <div><b>1. Funding · unresolved</b><p>Private funding vault and authorised external WETH not verified.</p><p class="note" id="facility-funding-data">Not verified.</p></div>
-      <div><b>2. Delegation · unresolved</b><p>Exact deployed adapter and borrowing authority required.</p><p class="note" id="facility-delegation-data">Not verified.</p></div>
-      <div><b>3. Drawdown · blocked</b><p>Exact secured simulation has not run. Direct Pool calls cannot prove EWB security or payout wiring.</p><p class="note" id="facility-draw-data">Not verified.</p></div>
-      <div><b>4. Repayment · unresolved</b><p>Per-loan variable debt accounting and settlement routing require validation.</p><p class="note" id="facility-repay-data">Not verified.</p><a href="/credit-bridge/">Existing credit bridge ledger</a></div>
-      <div><b>5. Liquidation · unresolved</b><p>EWB ERC-20 token, custody/lien, default trigger and recovery authority are not verified. Aave WETH liquidation is separate.</p></div>
+      <div><b>1. Deed &amp; ERC-6551 account</b><p class="note" id="facility-deed-data">Not verified.</p></div>
+      <div><b>2. WETH funding &amp; collateral</b><p class="note" id="facility-funding-data">Not verified.</p></div>
+      <div><b>3. Delegation</b><p class="note" id="facility-delegation-data">Not verified.</p></div>
+      <div><b>4. Drawdown · blocked</b><p class="note" id="facility-draw-data">Not verified.</p></div>
+      <div><b>5. Debt, lock &amp; release</b><p class="note" id="facility-repay-data">Not verified.</p></div>
     </div>
+    <p class="note">An existing account can be inspected without a lock. A deployed policy address is needed to resolve and check a debt-linked lock's accountOf mapping. A reported ABI match is not verified deployment or enforcement. The source prototype blocks account execution when locked: initial WETH supply and delegation must precede that lock. Existing debt and other encumbrances must be verified before any new commitment. Tokens 636 and 640 remain excluded from this facility.</p>
     <div class="bar">
-      <button id="facility-copy" type="button">Copy 10,000 USDC unsigned review payload</button>
-      <a href="/sign.html">Etherscan contract panel</a>
-      <a href="https://etherscan.io/address/0x87870bca3f3fd6335c3f4ce8392d69350b4fa4e2#readProxyContract" target="_blank" rel="noopener noreferrer">Aave Pool · Etherscan</a>
+      <button id="facility-copy" type="button">Copy non-executable 10,000 USDC review</button>
+      <a href="https://etherscan.io/address/0x87870bca3f3fd6335c3f4ce8392d69350b4fa4e2#readProxyContract" target="_blank" rel="noopener noreferrer">Aave Pool · Etherscan contract panel</a>
       <a href="/stack-panel/">Legacy stack diagnostics</a>
     </div>
-    <details>
-      <summary>Existing contract references and historical fork evidence</summary>
-      <p class="note">Historical references are not current balances or proof of borrowing authority. The older gateway and clone are excluded from the execution route.</p>
-      <ul>
-        <li><a href="https://etherscan.io/address/0xC810418CFB38E4b6cfE7Cc0ACb1bb4d0CF318c80#readContract" target="_blank" rel="noopener noreferrer">EWBRevenueRouter</a> — recorded revenue router of the Delta vault.</li>
-        <li><a href="https://etherscan.io/address/0x173ee583c3263fBe41ac08B25484E9798102C12D#readContract" target="_blank" rel="noopener noreferrer">Delta Neutral Vault</a> — historical funding candidate; target HF 2.0 is a policy, not funded borrowing capacity.</li>
-        <li><a href="https://etherscan.io/address/0x2E4C26B33Ae96823e1C37cDbCB28dF0169A2738D#readContract" target="_blank" rel="noopener noreferrer">Minting Rights Vault</a> — historical borrower candidate, not verified for a new ERC-20 facility.</li>
-        <li><a href="https://etherscan.io/address/0x44839adEFd73eAB2c0929267D996762107f7E452" target="_blank" rel="noopener noreferrer">Existing recorded gateway</a> — unverified source; historical HF floor 1.5 and inconsistent debt/allowance accounts; no execution.</li>
-        <li>Historical GitHub fork job 151764617787 succeeded on 14 Dec 2026 (52 tests per repository record); not a simulation of the exact current secured transaction.</li>
-      </ul>
-    </details>
-    <p class="note">The review is deliberately non-executable: no transaction, calldata, nonce or signature. The Etherscan panel opens official contract pages. No transaction is prepared for this facility until the actual funding, authority and simulation checks pass. Etherscan requires a compatible wallet for manual signing.</p>
     <p class="note" id="facility-copy-state" role="status"></p>
-    <textarea id="facility-review" readonly hidden rows="12" style="width:100%" aria-label="Unsigned facility review JSON"></textarea>
+    <textarea id="facility-review" hidden readonly rows="12" style="width:100%" aria-label="Non-executable facility review"></textarea>
   </section>
 
   <section class="card" id="sec-raw">

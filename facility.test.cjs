@@ -38,7 +38,7 @@ function mock(opts={}) {
   return {rpc,calls};
 }
 test('fixed 10k facility, variable debt, exact units and 2.0 floor; static review cannot be signed', () => {
- const p=f.reviewPayload();assert.equal(p.requestedAmountUSDC,'10000');assert.equal(p.amountBaseUnits,'10000000000');assert.equal(p.chainId,1);assert.equal(p.debtMode,2);assert.equal(p.minimumProjectedHealthFactor,'2.0');assert.equal(p.execution,'BLOCKED');assert.equal(p.executable,false);assert.equal(p.transactionRequest,null);assert.equal(p.calldata,null);assert.equal(p.security.tokenAddress,null);assert.equal(p.simulation.status,'BLOCKED');assert.deepEqual(JSON.parse(fs.readFileSync('aave-sign-payload.json','utf8')),p);
+ const p=f.reviewPayload();assert.equal(p.requestedAmountUSDC,'10000');assert.equal(p.amountBaseUnits,'10000000000');assert.equal(p.chainId,1);assert.equal(p.debtMode,2);assert.equal(p.minimumProjectedHealthFactor,'2.0');assert.equal(p.execution,'BLOCKED');assert.equal(p.executable,false);assert.equal(p.transactionRequest,null);assert.equal(p.calldata,null);assert.equal(p.security.tokenAddress,null);assert.equal(p.security.type,'ERC-6551');assert.equal(p.security.tokenId,'638');assert.equal(p.simulation.status,'BLOCKED');assert.deepEqual(JSON.parse(fs.readFileSync('aave-sign-payload.json','utf8')),p);
 });
 test('zero collateral cannot pass HF or capacity',()=>{const p=f.projection([0n,0n,0n,0n,0n,0n],100000000n);assert.equal(p.hf,0n);assert.equal(p.hfOk,false);assert.equal(p.capacityOk,false);});
 test('projection counts existing debt and rounds added debt upward',()=>{const p=f.projection([3000000000000n,500000000000n,2200000000000n,8000n,7500n,0n],100000001n);assert.equal(p.debtAdded,1000000010000n);assert.equal(p.hfOk,false);assert.equal(p.capacityOk,true);});
@@ -66,4 +66,61 @@ test('active panels use only Allnodes PublicNode and Etherscan links; facility t
  const writeLinks=[...sign.matchAll(/href="([^"]+#write(?:Proxy)?Contract)"/g)].map(m=>m[1]);
  assert.deepEqual(writeLinks, ['https://etherscan.io/address/0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2#writeContract','https://etherscan.io/address/0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2#writeProxyContract']);
  assert.equal(f.ENDPOINT,'https://ethereum-rpc.publicnode.com');
+});
+
+const deedAccount='0x'+'7'.repeat(40), policy='0x'+'8'.repeat(40), implementation='0x'+'9'.repeat(40);
+function deedMock(opts={}){
+ const base=mock(), calls=[];
+ const rpc=async(method,params)=>{
+  calls.push([method,params]);
+  if(method==='eth_getBlockByNumber'&&params[0]==='0x0')return {hash:opts.badGenesis?'0x0':'0xd4e56740f876aef8c010b86a40d5f56745a118d0906a34e69aec8c0db1cb8fa3'};
+  if(method==='eth_getBlockByNumber'&&params[0]!=='latest'&&opts.reorg)return {...head,hash:'0x'+'2'.repeat(64)};
+  if(method!=='eth_call')return base.rpc(method,params);
+  assert.equal(params[1],head.number);
+  const [{to,data}]=params, sig=data.slice(0,10);
+  if(sig==='0x6352211e'){assert.equal(to,f.A.collection);assert.equal(BigInt('0x'+data.slice(10)),638n);return abi(f.A.recipient);}
+  if(sig==='0xdd62ed3e')return abi((1n<<256n)-1n);
+  if(sig==='0x63ee75fd'||sig==='0xa6cd5f88')return abi(0);
+  if(sig==='0x697b2365')return abi(f.A.collection);
+  if(sig==='0x06433b1b')return abi(f.A.registry);
+  if(sig==='0x43a70d01')return abi(f.A.usdcDebt);
+  if(sig==='0x8da5cb5b')return abi(f.A.recipient);
+  if(sig==='0x11464fbe')return abi(implementation);
+  if(sig==='0x8f4e4321'||sig==='0x246a0021')return abi(deedAccount);
+  if(sig==='0xfc0c546a')return abi(1,f.A.collection,opts.mismatch?639:638);
+  if(sig==='0x0505c8c9')return abi(policy);
+  if(sig==='0x773c02d4')return abi(638);
+  if(sig==='0xcbf9fe5f')return abi(opts.locked?1:0);
+  if(sig==='0xa87644c8')return abi(opts.locked?2000000000:0);
+  if(sig==='0xd283e75f')return abi(0);
+  if(sig==='0x365090a0')return abi(f.A.usdcDebt);
+  if(sig==='0x70a08231')return abi(0);
+  return base.rpc(method,params);
+ };
+ return {rpc,calls};
+}
+test('deed 638: no old vault fallback, large approval is not WETH and unknown account is unavailable',async()=>{
+ const m=deedMock(),r=await f.inspectDeed(m.rpc,638,null,null,NOW);
+ assert.equal(r.ownerMatches,true);assert.equal(r.walletWeth,0n);assert.equal(r.walletApproval,(1n<<256n)-1n);
+ assert.equal(r.account,null);assert.equal(r.position,null);assert.equal(r.execution,'BLOCKED');
+ assert.equal(m.calls.some(([method,p])=>method==='eth_call'&&p[0].to===f.A.delta),false);
+});
+test('existing account without policy: inspect token binding and actual Aave position but lock unknown',async()=>{
+ const r=await f.inspectDeed(deedMock().rpc,638,null,null,NOW,deedAccount);
+ assert.equal(r.account,deedAccount);assert.equal(r.locked,null);assert.equal(r.position.wethBalance,10000000000000000000n);assert.equal(r.execution,'BLOCKED');
+});
+test('existing debt-linked policy: resolve account and observe unlocked state; not execution approval',async()=>{
+ const r=await f.inspectDeed(deedMock().rpc,638,policy,null,NOW);
+ assert.equal(r.account,deedAccount);assert.equal(r.locked,false);assert.equal(r.position.debtToken,f.A.usdcDebt);assert.equal(r.execution,'BLOCKED');
+});
+test('mismatched token binding invalidates Aave position',async()=>{
+ const r=await f.inspectDeed(deedMock({mismatch:true}).rpc,638,policy,null,NOW);
+ assert.equal(r.account,null);assert.equal(r.position,null);assert.match(r.policyIssue,/binding mismatch/);
+});
+test('frozen tokens rejected before network; review rejects too',async()=>{
+ for(const id of [636,640]){await assert.rejects(f.inspectDeed(()=>{throw Error('network called')},id,null,null,NOW),/ring fence/);assert.throws(()=>f.reviewPayload(id),/ring fence/);}
+});
+test('wrong genesis and reorg invalidate deed diagnostics',async()=>{
+ await assert.rejects(f.inspectDeed(deedMock({badGenesis:true}).rpc,638,null,null,NOW),/genesis mismatch/);
+ await assert.rejects(f.inspectDeed(deedMock({reorg:true}).rpc,638,null,null,NOW),/Pinned block changed/);
 });
