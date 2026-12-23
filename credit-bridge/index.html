@@ -67,8 +67,8 @@
 (function () {
   "use strict";
 
-  // ── RPC: two public endpoints, pinned to one block, no key, no wallet ──
-  var RPC = ["https://cloudflare-eth.com", "https://ethereum-rpc.publicnode.com"];
+  // ── RPC: Allnodes PublicNode only, pinned to one block, no key, no wallet ──
+  var RPC = ["https://ethereum-rpc.publicnode.com"];
 
   // ── keccak-256 ────────────────────────────────────────────────────────
   var M = (1n << 64n) - 1n;

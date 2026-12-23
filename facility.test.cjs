@@ -38,12 +38,12 @@ function mock(opts={}) {
   return {rpc,calls};
 }
 test('fixed 10k facility, variable debt, exact units and 2.0 floor; static review cannot be signed', () => {
- const p=f.reviewPayload();assert.equal(p.requestedAmountUSDC,'10000');assert.equal(p.amountBaseUnits,'10000000000');assert.equal(p.chainId,1);assert.equal(p.debtMode,2);assert.equal(p.minimumProjectedHealthFactor,'2.0');assert.equal(p.execution,'HOLD');assert.equal(p.executable,false);assert.equal(p.transactionRequest,null);assert.equal(p.calldata,null);assert.equal(p.security.tokenAddress,null);assert.equal(p.simulation.status,'BLOCKED');assert.deepEqual(JSON.parse(fs.readFileSync('aave-sign-payload.json','utf8')),p);
+ const p=f.reviewPayload();assert.equal(p.requestedAmountUSDC,'10000');assert.equal(p.amountBaseUnits,'10000000000');assert.equal(p.chainId,1);assert.equal(p.debtMode,2);assert.equal(p.minimumProjectedHealthFactor,'2.0');assert.equal(p.execution,'BLOCKED');assert.equal(p.executable,false);assert.equal(p.transactionRequest,null);assert.equal(p.calldata,null);assert.equal(p.security.tokenAddress,null);assert.equal(p.simulation.status,'BLOCKED');assert.deepEqual(JSON.parse(fs.readFileSync('aave-sign-payload.json','utf8')),p);
 });
 test('zero collateral cannot pass HF or capacity',()=>{const p=f.projection([0n,0n,0n,0n,0n,0n],100000000n);assert.equal(p.hf,0n);assert.equal(p.hfOk,false);assert.equal(p.capacityOk,false);});
 test('projection counts existing debt and rounds added debt upward',()=>{const p=f.projection([3000000000000n,500000000000n,2200000000000n,8000n,7500n,0n],100000001n);assert.equal(p.debtAdded,1000000010000n);assert.equal(p.hfOk,false);assert.equal(p.capacityOk,true);});
 test('exact 2.0 floor boundary passes diagnostic only',()=>{const p=f.projection([2500000000000n,0n,1000000000000n,8000n,7500n,0n],100000000n);assert.equal(p.hf,f.HF_FLOOR);assert.equal(p.hfOk,true);});
-test('pinned funded candidate and allowance still HOLD',async()=>{const {rpc,calls}=mock();const r=await f.inspect(rpc,f.A.recipient,f.A.delta,NOW);assert.equal(r.execution,'HOLD');assert.equal(r.hfOk,true);assert.equal(r.capacityOk,true);assert.equal(r.allowance,f.AMOUNT);assert.equal(r.debtToken,debt);assert.equal(r.wethEnabled,true);assert.equal(calls.filter(x=>x[0]==='eth_getBlockByNumber').length,2);});
+test('pinned funded candidate and allowance still BLOCKED',async()=>{const {rpc,calls}=mock();const r=await f.inspect(rpc,f.A.recipient,f.A.delta,NOW);assert.equal(r.execution,'BLOCKED');assert.equal(r.hfOk,true);assert.equal(r.capacityOk,true);assert.equal(r.allowance,f.AMOUNT);assert.equal(r.debtToken,debt);assert.equal(r.wethEnabled,true);assert.equal(calls.filter(x=>x[0]==='eth_getBlockByNumber').length,2);});
 test('wrong chain fails closed',async()=>{await assert.rejects(f.inspect(mock({chain:'0x5'}).rpc,f.A.recipient,null,NOW),/Wrong chain/);});
 test('stale head fails closed',async()=>{await assert.rejects(f.inspect(mock({head:{...head,timestamp:instr(BigInt(NOW/1000)-301n)}}).rpc,f.A.recipient,null,NOW),/stale/);});
 test('missing bytecode fails closed',async()=>{await assert.rejects(f.inspect(mock({noCode:true}).rpc,f.A.recipient,null,NOW),/Missing deployed code/);});
@@ -56,5 +56,14 @@ test('all active HTML/JS pages exclude connection and signing runtime',()=>{
  const paths=['index.html','sign.html','stack-panel/index.html','system-readiness/index.html','credit-bridge/index.html','facility-core.js','facility-ui.js'];
  for(const path of paths){const s=fs.readFileSync(path,'utf8');assert.doesNotMatch(s,/window\.ethereum|eth_requestAccounts|eth_signTransaction|WalletConnect|Reown|signing-only\.js/i,path);if(path.endsWith('.html'))for(const m of s.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))if(m[1].trim())new vm.Script(m[1],{filename:path});}
  assert.equal(fs.existsSync('signing-only.js'),false);assert.equal(fs.existsSync('stack-panel/signing-only.js'),false);
- const html=fs.readFileSync('index.html','utf8');assert.match(html,/id="primary-facility"/);assert.match(html,/id="sec-locks"/);assert.match(html,/official Aave dApp/);assert.match(html,/HOLD/);
+ const html=fs.readFileSync('index.html','utf8');assert.match(html,/id="primary-facility"/);assert.match(html,/id="sec-locks"/);assert.match(html,/Etherscan contract panel/);assert.match(html,/BLOCKED/);
+});
+
+test('active panels use only Allnodes PublicNode and Etherscan links; facility transaction remains blocked; manual official links only',()=>{
+ const paths=['index.html','sign.html','stack-panel/index.html','system-readiness/index.html','credit-bridge/index.html','facility-core.js','facility-ui.js'];
+ for(const path of paths){const s=fs.readFileSync(path,'utf8');assert.doesNotMatch(s,/app\.aave\.com|cloudflare-eth\.com|rpc\.nodeflare\.app/i,path);}
+ const sign=fs.readFileSync('sign.html','utf8');assert.match(sign,/BLOCKED — no executable facility transaction/);assert.match(sign,/Private managed node not connected/);assert.match(sign,/f466bb8b5db67461232e20d3c8b530087536f3a029561e99be608ec1507cd31a/);
+ const writeLinks=[...sign.matchAll(/href="([^"]+#write(?:Proxy)?Contract)"/g)].map(m=>m[1]);
+ assert.deepEqual(writeLinks, ['https://etherscan.io/address/0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2#writeContract','https://etherscan.io/address/0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2#writeProxyContract']);
+ assert.equal(f.ENDPOINT,'https://ethereum-rpc.publicnode.com');
 });

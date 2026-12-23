@@ -1,3 +1,61 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EWB · Execution HOLD</title><style>body{color-scheme:dark;background:#0b0d10;color:#e6edf3;font:16px/1.6 system-ui;margin:0;padding:24px}main{max-width:680px;margin:auto}a{color:#7cb7ff}strong{color:#ef7b7b}</style></head>
-<body><main><h1>EWB · Execution HOLD</h1><p><strong>The former signing page has been retired.</strong> No wallet connection, approval, signature or broadcast is available.</p><p><a href="/#primary-facility">Open the existing Position Desk · 10,000 USDC facility</a></p><p><a href="/aave-sign-payload.json">View the unsigned non-executable facility review</a></p><p><a href="https://app.aave.com/" target="_blank" rel="noopener noreferrer">Official Aave dApp</a> — external wallet requirements apply; do not execute while HOLD is active.</p></main></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EWB · Etherscan contract panel</title>
+<style>
+:root{color-scheme:dark;background:#0b0d10;color:#e6edf3;font:15px/1.6 system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;padding:20px}main{max-width:750px;margin:auto}h1{font-size:23px;margin:12px 0 6px}h2{font-size:16px;margin:0 0 8px}p{margin:8px 0}a{color:#7cb7ff}section{margin:16px 0;padding:16px;border:1px solid #232b34;border-radius:12px;background:#12161b}ul{list-style:none;padding:0;margin:0}li{padding:10px 0;border-bottom:1px solid #232b34}li:last-child{border:0}small{display:block;color:#93a1af;overflow-wrap:anywhere}.hold{color:#ef7b7b;font-weight:700}.amount{font-size:30px;font-weight:650}.primary{display:inline-block;background:#7cb7ff;color:#08121e;padding:10px 14px;text-decoration:none;border-radius:8px;font-weight:650}
+</style>
+</head>
+<body><main>
+<a href="/#primary-facility">← Position Desk</a>
+<h1>Etherscan contract panel</h1>
+<section>
+<div class="amount">10,000 USDC</div>
+<p>Ethereum Mainnet · Aave V3 variable debt · WETH collateral · minimum projected HF 2.0</p>
+<p class="hold">BLOCKED — no executable facility transaction</p>
+<p>Node data: Allnodes PublicNode (shared RPC). Private managed node not connected.</p>
+<a class="primary" href="/#primary-facility">Read live facility preflight</a>
+<p><small>Intended Ballet payout: 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf</small></p>
+</section>
+<section>
+<h2>Funding and delegation</h2>
+<ul>
+<li><a href="https://etherscan.io/address/0x173ee583c3263fbe41ac08b25484e9798102c12d#readContract" target="_blank" rel="noopener noreferrer">Delta Neutral Vault</a><small>Historical funding candidate — funding authority not established.</small></li>
+<li><a href="https://etherscan.io/address/0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2#readContract" target="_blank" rel="noopener noreferrer">WETH — Read Contract</a><small>Actual balance and spending allowance are separate.</small></li>
+<li><a href="https://etherscan.io/tx/0xf466bb8b5db67461232e20d3c8b530087536f3a029561e99be608ec1507cd31a" target="_blank" rel="noopener noreferrer">28 November 2026 WETH approval</a><small>Historical transaction, not proof of current allowance or collateral.</small></li>
+<li><a href="https://etherscan.io/address/0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2#readProxyContract" target="_blank" rel="noopener noreferrer">Aave Pool — Read as Proxy</a><small>Account collateral, debt and borrowing capacity; use the preflight to resolve the current USDC variable debt contract.</small></li>
+</ul>
+</section>
+<section>
+<h2>EWB security and repayment</h2>
+<ul>
+<li><a href="https://etherscan.io/address/0x5871F0C7890473004227906827F3D40e5Bb8732C" target="_blank" rel="noopener noreferrer">EWB Layer 1 · L1T</a><small>Proposed security reference, not verified Aave collateral or an enforced lien.</small></li>
+<li><a href="https://etherscan.io/address/0x779fbf05fe5Cdef3F8E8edcA320d218B17e08c3d" target="_blank" rel="noopener noreferrer">EWB Layer 3 · L3T</a><small>Credit extraction token reference; no verified borrow capacity.</small></li>
+<li><a href="https://etherscan.io/address/0xb4145e014A8338531f136FE73ECFed0dd452BA57#readContract" target="_blank" rel="noopener noreferrer">Existing Credit Bridge — Read Contract</a><small>Legacy mapping, not verified as the secured Aave drawdown adapter.</small></li>
+<li><a href="https://etherscan.io/address/0x5a82a37899219f58cBd21D7F1873554eb5A21bEe#readContract" target="_blank" rel="noopener noreferrer">Gorilla Oracle — Read Contract</a><small>Recorded oracle values, not reserve liquidity.</small></li>
+<li><a href="https://etherscan.io/address/0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529#readContract" target="_blank" rel="noopener noreferrer">WhaleVault — Read Contract</a></li>
+<li><a href="https://etherscan.io/address/0x2E4C26B33Ae96823e1C37cDbCB28dF0169A2738D#readContract" target="_blank" rel="noopener noreferrer">Minting Rights Vault — Read Contract</a></li>
+<li><a href="https://etherscan.io/address/0xC810418CFB38E4b6cfE7Cc0ACb1bb4d0CF318c80#readContract" target="_blank" rel="noopener noreferrer">Revenue Router — Read Contract</a></li>
+<li><a href="https://etherscan.io/address/0xbe56B4f4A9B25aB07bD4F7EB9bBE77ec7f357e38" target="_blank" rel="noopener noreferrer">Second Layer 1 token — contract</a><small>Separate token with the same symbol; no verified redemption value.</small></li>
+<li><a href="https://etherscan.io/address/0x2D680db489086a45b2958CaE5BA19E4CF1d93042" target="_blank" rel="noopener noreferrer">Layer 2 token — contract</a></li>
+<li><a href="https://etherscan.io/address/0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4" target="_blank" rel="noopener noreferrer">Exposed Walls Banksy collection — contract</a><small>NFT reference only, not ERC-6551 and not Aave collateral.</small></li>
+<li><a href="https://etherscan.io/address/0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48#readProxyContract" target="_blank" rel="noopener noreferrer">USDC — Read as Proxy</a></li>
+</ul>
+</section>
+<section>
+<h2>Manual contract access</h2>
+<p>These are official Etherscan contract pages, not prefilled transactions. For legitimate, independently authorised operations only; do not use these to bypass the proposed secured facility.</p>
+<ul>
+<li><a href="https://etherscan.io/address/0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2#writeContract" target="_blank" rel="noopener noreferrer">WETH — Write Contract</a></li>
+<li><a href="https://etherscan.io/address/0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2#writeProxyContract" target="_blank" rel="noopener noreferrer">Official Aave Pool — Write as Proxy</a><small>Manual operations only; no secured EWB drawdown is authorized.</small></li>
+</ul>
+</section>
+<section>
+<h2>Drawdown, signing and liquidation</h2>
+<p>The administrative hold has been removed. The facility has no executable transaction until funding, delegation, security enforcement and exact simulation are verified. No confirmed secured adapter is available to write to. Direct Pool borrowing would bypass EWB controls.</p>
+<p><a href="/aave-sign-payload.json">View non-executable facility review</a></p>
+<small>Etherscan contract writes require a compatible wallet and owner signature. This panel does not connect a wallet or submit a transaction.</small>
+</section>
+</main></body></html>

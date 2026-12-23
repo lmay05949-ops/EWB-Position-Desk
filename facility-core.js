@@ -49,7 +49,7 @@
   }
   function reviewPayload() {
     return {
-      schema: 'ewb-facility-review-v1', execution: 'HOLD', executable: false, signed: false,
+      schema: 'ewb-facility-review-v1', execution: 'BLOCKED', executable: false, signed: false,
       chainId: 1, protocol: 'Aave V3', requestedAmountUSDC: '10000', amountBaseUnits: AMOUNT.toString(),
       loanAsset: A.usdc, collateralAsset: A.weth, security: { type: 'ERC-20', symbol: 'EWB', tokenAddress: null, enforcementContract: null },
       debtMode: 2, minimumProjectedHealthFactor: '2.0', intendedPayout: A.recipient,
@@ -58,7 +58,7 @@
       calldata: null, nonce: null, blockers: [...blockers]
     };
   }
-  // This is a diagnostic only: even positive Aave reads cannot lift HOLD.
+  // This is a diagnostic only: even positive Aave reads cannot certify the secured route.
   async function inspect(rpc, candidate = A.recipient, delegatee = null, now = Date.now()) {
     candidate = address(candidate); if (delegatee) delegatee = address(delegatee);
     if (quantity(await rpc('eth_chainId', [])) !== 1n) throw Error('Wrong chain; Ethereum Mainnet required');
@@ -101,7 +101,7 @@
     if (!last || last.hash !== head.hash || last.number !== tag) throw Error('Pinned block changed during reads');
     return {block: height, timestamp: stamp, candidate, delegatee, oracle, debtToken, aweth, price, acct,
       wethBalance: weth[0], wethEnabled: weth[8] === 1n, variableDebt: words(results[5], 1)[0],
-      payoutBalance: words(results[6], 1)[0], allowance, ...projection(acct, price), execution: 'HOLD'};
+      payoutBalance: words(results[6], 1)[0], allowance, ...projection(acct, price), execution: 'BLOCKED'};
   }
   function makeRpc(fetcher, timeout = 15000) {
     const allowed = new Set(['eth_chainId', 'eth_getBlockByNumber', 'eth_getCode', 'eth_call']);

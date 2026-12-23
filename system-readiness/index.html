@@ -204,9 +204,8 @@
 (function () {
   'use strict';
   // The only external source: public Ethereum Mainnet JSON-RPC (read-only, no key, no indexer).
-  // The primary endpoint is Cloudflare's public Ethereum gateway; the publicnode endpoint is
-  // a fallback when Cloudflare refuses or drops a call. Private RPC credentials are not accepted by this page.
-  var RPC_CHOICES = ['https://cloudflare-eth.com', 'https://ethereum-rpc.publicnode.com'];
+  // Allnodes PublicNode is the sole shared RPC endpoint. Private RPC credentials are not accepted by this page.
+  var RPC_CHOICES = ['https://ethereum-rpc.publicnode.com'];
   var RPC = RPC_CHOICES[0];
   var RPC_FALLBACK = RPC_CHOICES.length > 1 ? RPC_CHOICES[1] : null;
   var RPC_TIMEOUT_MS = 15000;
@@ -607,7 +606,7 @@
       pinnedBlock: S.block,
       blockTimestamp: S.blockTime || null,
       rpc: RPC,
-      rpcIsPublic: RPC === 'https://cloudflare-eth.com' || RPC === 'https://ethereum-rpc.publicnode.com',
+      rpcIsPublic: RPC === 'https://ethereum-rpc.publicnode.com',
       rpcFallback: RPC_FALLBACK,
       rpcTimeoutMs: RPC_TIMEOUT_MS,
       rpcEndpointsUsed: Object.keys(RPC_USED).sort(),
@@ -933,7 +932,7 @@
       Object.assign({}, blk, { value: blockTime, blockScope: 'pinned' }));
     el('time-pill').textContent = 'Block time: ' + (S.blockTime ? utc(S.blockTime) : 'Unavailable');
     el('time-pill').className = 'pill ' + (S.blockTime ? 'ok' : 'unv');
-    el('rpc-note').textContent = 'RPC: ' + RPC_CHOICES.join(' → ') + ' — external public endpoint(s), read-only, no key and no wallet; override with ?rpc=https://…' +
+    el('rpc-note').textContent = 'RPC: ' + RPC_CHOICES.join(' → ') + ' — Allnodes PublicNode, read-only, no key and no wallet' +
       ' · local read time: ' + utc(S.at);
     S.results.chainId = ch.ok ? chainId : null;
     rec('Chain', 'eth_chainId', 'RPC', 'eth_chainId', '', ch.ok, ch.ok ? 'chain ' + S.results.chainId : ch.error,
@@ -1381,7 +1380,7 @@
     el('ver-wrap').innerHTML = table(['Section', 'Value', 'Source contract', 'Call', 'Block', 'Read at', 'Status'], vrows);
     var usedRpc = Object.keys(RPC_USED).sort();
     var failedRpc = Object.keys(RPC_FAILED).sort();
-    el('rpc-note').textContent = 'RPC: ' + RPC_CHOICES.join(' → ') + ' — external public endpoint(s), read-only, no key and no wallet; override with ?rpc=https://…' +
+    el('rpc-note').textContent = 'RPC: ' + RPC_CHOICES.join(' → ') + ' — Allnodes PublicNode, read-only, no key and no wallet' +
       ' · local read time: ' + utc(S.at) + (usedRpc.length ? ' · succeeded on: ' + usedRpc.join(', ') : '') +
       (failedRpc.length ? ' · failed attempts on: ' + failedRpc.join(', ') : '');
     renderReport();

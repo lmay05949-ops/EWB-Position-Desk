@@ -1,6 +1,6 @@
 {
   "schema": "ewb-facility-review-v1",
-  "execution": "HOLD",
+  "execution": "BLOCKED",
   "executable": false,
   "signed": false,
   "chainId": 1,

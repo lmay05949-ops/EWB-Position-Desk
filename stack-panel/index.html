@@ -429,7 +429,7 @@
     el('pin-pill').className = 'pill ok';
     el('time-pill').textContent = 'Block time: ' + (S.blockTime ? utc(S.blockTime) : 'Unavailable');
     el('time-pill').className = 'pill ' + (S.blockTime ? 'ok' : 'unv');
-    el('rpc-note').textContent = 'RPC: ' + RPC + ' — external public endpoint, read-only, no key and no wallet; override with ?rpc=https://… · local read time: ' + utc(S.at);
+    el('rpc-note').textContent = 'RPC: ' + RPC + ' — Allnodes PublicNode, read-only, no key and no wallet · local read time: ' + utc(S.at);
 
     // 2. wiring and pointers
     el('status').textContent = 'Reading connections and wiring…';

@@ -362,7 +362,8 @@ test("21. Security escaping and no unintended submission", () => {
     assert.equal(/eth_sendRawTransaction/.test(src), false);
     assert.equal(/eth_requestAccounts/.test(src), false);
   }
-  assert.match(PAGE, /override with \?rpc=/);
+  assert.doesNotMatch(PAGE, /override with \?rpc=/);
+  assert.match(PAGE, /Allnodes PublicNode/);
   const report = validReport({ operator: { name: '<script>alert(1)</script>', confirmed: false, confirmedAt: null,
     delegatee: null, delegateeName: null, amountUsdc: "5000", deadline: null, source: "local", statement: null, errors: [] } });
   assert.equal(core.validateReport(report).ok, true);
