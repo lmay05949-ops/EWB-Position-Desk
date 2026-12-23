@@ -1,225 +1,39 @@
 {
-  "schema": "ewb-aave-sign-payload/v2",
-  "title": "EWB — one sign payload: 5,000 USDC Aave V3 borrow, unsigned, stop-send",
-  "createdAt": "2026-12-19",
-  "status": "PREPARED — UNSIGNED — STOP-SEND (nothing signed or broadcast)",
+  "schema": "ewb-facility-review-v1",
+  "execution": "HOLD",
+  "executable": false,
   "signed": false,
-  "broadcast": false,
-  "executed": false,
-  "transactionHash": null,
-  "singlePayload": "One consolidated sign payload replacing aave-payload.json and aave-payload-raw-hex.json; the unsigned raw hex, the signing hash, the prepared reads, the upfront cost, the readiness record and the rules are all in this file.",
-  "network": {
-    "name": "Ethereum Mainnet",
-    "chainId": 1,
-    "chainIdHex": "0x1",
-    "eip155": "eip155:1"
+  "chainId": 1,
+  "protocol": "Aave V3",
+  "requestedAmountUSDC": "10000",
+  "amountBaseUnits": "10000000000",
+  "loanAsset": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+  "collateralAsset": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+  "security": {
+    "type": "ERC-20",
+    "symbol": "EWB",
+    "tokenAddress": null,
+    "enforcementContract": null
   },
-  "aaveDapp": {
-    "name": "Aave",
-    "url": "https://app.aave.com/",
-    "role": "official Aave app — recorded in this payload only; not linked from the signing page",
-    "note": "Opening the Aave app is the operator's own action. It does not sign this payload, does not broadcast it, and does not move any USDC by itself."
+  "debtMode": 2,
+  "minimumProjectedHealthFactor": "2.0",
+  "intendedPayout": "0xc82a59594560a3010f336ebe2e9cc4794dcd46cf",
+  "referencePool": "0x87870bca3f3fd6335c3f4ce8392d69350b4fa4e2",
+  "fundingVault": null,
+  "delegator": null,
+  "drawdownAdapter": null,
+  "simulation": {
+    "status": "BLOCKED",
+    "exactSecuredTransaction": false
   },
-  "signer": {
-    "wallet": "Ballet wallet",
-    "provider": "connected Ballet wallet: injected window.ethereum when present; otherwise a WalletConnect QR for the Ballet app",
-    "method": "eth_signTransaction",
-    "allowedWalletMethods": [
-      "eth_accounts",
-      "eth_requestAccounts",
-      "eth_chainId",
-      "eth_signTransaction"
-    ],
-    "forbiddenBroadcastMethods": [
-      "eth_sendTransaction",
-      "eth_sendRawTransaction",
-      "wallet_sendCalls",
-      "eth_sendUserOperation"
-    ],
-    "broadcast": false,
-    "noThirdPartyDappOrWebsite": true,
-    "expectedSigningResult": "SIGNED — NOT BROADCAST",
-    "unsupportedResult": "NOT SIGNABLE",
-    "limitations": [
-      "Signing-only requires a wallet that implements eth_signTransaction and returns a raw signed transaction.",
-      "If the wallet cannot sign without submitting a transaction, the result is NOT SIGNABLE; this payload is never submitted through eth_sendTransaction, eth_sendRawTransaction or wallet_sendCalls.",
-      "Signing is requested only from the connected Ballet wallet on an explicit operator action.",
-      "A wallet signature is not an approval, a borrow or an executed transaction.",
-      "No transaction hash or successful borrow is claimed unless independently read from the chain.",
-      "No private key, seed phrase or wallet credential is collected or stored."
-    ]
-  },
-  "accounts": {
-    "ownerWallet": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
-    "caller": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
-    "onBehalfOf": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
-    "delegator": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
-    "sameWalletPath": true
-  },
-  "contracts": {
-    "aaveV3Pool": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
-    "usdc": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
-    "usdcVariableDebtToken": "0x72E95b8931767C79bA4eEe721354d6E99a61D004",
-    "aEthWETH": "0x4d5F47FA6A74757f35C14fD3a6Ef8E3C9BC514E8",
-    "weth": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
-  },
-  "tokenDecimals": { "USDC": 6, "WETH": 18, "source": "eth_call decimals() at block 26667082" },
-  "borrow": {
-    "required": true,
-    "functionSignature": "borrow(address,uint256,uint256,uint16,address)",
-    "selector": "0xa415bcad",
-    "target": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
-    "valueWei": "0",
-    "valueHex": "0x0",
-    "decodedArguments": {
-      "asset": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
-      "assetSymbol": "USDC",
-      "amountBaseUnits": "5000000000",
-      "amountDisplay": "5000",
-      "interestRateMode": 2,
-      "interestRateModeName": "variable",
-      "referralCode": 0,
-      "onBehalfOf": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf"
-    },
-    "usdcDestination": {
-      "address": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
-      "basis": "Aave V3 Pool.borrow(address,uint256,uint256,uint16,address) sends the borrowed asset to msg.sender (the caller). In this payload from (caller) = 0xc82A…46cf and onBehalfOf = 0xc82A…46cf, so the 5,000 USDC would go straight to the Owner wallet.",
-      "caveat": "The borrow would revert today: eligible collateral reads 0 (Gate 3 FAIL) and available borrow reads 0 (Gate 5 FAIL). This page signs only; nothing is broadcast and no USDC moves on signing."
-    },
-    "calldata": "0xa415bcad000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000000000000000012a05f20000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf",
-    "transactionRequest": {
-      "from": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
-      "to": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
-      "value": "0x0",
-      "data": "0xa415bcad000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000000000000000012a05f20000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf",
-      "chainId": "0x1"
-    }
-  },
-  "delegation": {
-    "required": false,
-    "label": "NOT REQUIRED",
-    "reason": "Same-wallet path: caller = onBehalfOf = Owner wallet. No separate verified intended borrower has been authorised.",
-    "functionSignature": "approveDelegation(address,uint256)",
-    "selector": "0xc04a8a10",
-    "target": "0x72E95b8931767C79bA4eEe721354d6E99a61D004",
-    "targetNote": "USDC variable debt token — not the Aave Pool",
-    "delegator": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
-    "delegatee": null,
-    "amountBaseUnits": "5000000000",
-    "calldata": null,
-    "signatureRequestPresented": false,
-    "note": "Delegator and delegatee are distinct fields. The Owner wallet is not substituted as delegatee merely to make the payload appear complete. Do not present a delegation signature request for this same-wallet path."
-  },
-  "preparation": {
-    "state": "PREPARED",
-    "block": 26667082,
-    "blockHash": "0xfa054490aaff28d68c096d5f30b676fb8ef1e98ca231e026cf49cdeafd2c4e5b",
-    "blockTime": "2026-12-19T21:24:11.000Z",
-    "nonce": "685",
-    "gasLimit": "60000000",
-    "gasSource": "block gasLimit at the pinned block (eth_estimateGas unavailable: execution reverted; not a simulation pass)",
-    "baseFeePerGas": "60933293",
-    "maxPriorityFeePerGas": "1885",
-    "maxFeePerGas": "121868471",
-    "decimalsCheck": "USDC 6, WETH 18 — eth_call decimals() at block 26667082",
-    "codeCheck": "Pool, USDC, USDC variable debt token and aEthWETH — eth_getCode at block 26667082",
-    "effect": "The gas limit is the block gasLimit, 60,000,000: eth_estimateGas reverted at the node head. Preparing is not a gas simulation pass; Gate 7 remains OPEN. Signing stays a signature test; nothing is broadcast.",
-    "checkedAt": "2026-12-19T21:26:00Z"
-  },
-  "unsignedRawHex": {
-    "type": "0x2",
-    "rawHex": "0x02f8ce018202ad82075d84074390b784039387009487870bca3f3fd6335c3f4ce8392d69350b4fa4e280b8a4a415bcad000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000000000000000012a05f20000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cfc0",
-    "signingHash": "0x0ee5e28888c5ec6a08d2098f1ca7e725c0b31fa1284b3159a8f9cfb7f1927fd0",
-    "bytes": 209,
-    "fields": {
-      "chainId": "0x1",
-      "nonce": "0x2ad",
-      "maxPriorityFeePerGas": "0x75d",
-      "maxFeePerGas": "0x74390b7",
-      "gasLimit": "0x3938700",
-      "to": "0x87870bca3f3fd6335c3f4ce8392d69350b4fa4e2",
-      "value": "0x0",
-      "dataLength": 164,
-      "accessList": 0
-    },
-    "note": "The unsigned EIP-2718 type-2 transaction RLP the wallet's eth_signTransaction signature covers, and the keccak256 of 0x02 || RLP (the signing hash). The sign page computes it with EWBSigningOnly.unsignedType2Raw(prepared); the signed return is verified by validateWalletSignatureEvidence against the same digest. No signed bytes, no transaction hash and no broadcast are included."
-  },
-  "upfrontCost": {
-    "worstCaseWei": "7312108260000000",
-    "worstCaseEth": "0.00731210826",
-    "ownerBalanceWei": "193226908279146",
-    "ownerBalanceEth": "0.000193226908279146",
-    "ownerBalanceAtBlock": 26666904,
-    "covered": false,
-    "note": "gasLimit 60,000,000 × maxFeePerGas 121,868,471 wei = 0.00731210826 ETH, above the Owner wallet's 0.000193 ETH (block 26666904): a broadcast of this exact payload would be rejected for insufficient funds unless the wallet is topped up or a real eth_estimateGas answers (it reverts today). Signing is unaffected — nothing is sent."
-  },
-  "operatorReported": {
-    "statement": "Okay signed",
-    "date": "2026-12-19",
-    "label": "operator-reported; not verifiable wallet signing evidence",
-    "verified": false,
-    "note": "No raw signed transaction or recovered signer was obtained for this record, so the status stays PREPARED — UNSIGNED. A SIGNED status requires a locally verified wallet signature of the exact prepared transaction."
-  },
-  "signingEvidence": {
-    "required": "A raw EIP-2718 type-2 signed transaction returned by the wallet, RLP-decoded and verified to match chain 1, Owner sender, Aave Pool target, preserved calldata, nonce, gas limit and fee fields, and the signing hash above; sender recovered from the signature must be the Owner wallet.",
-    "received": null,
-    "rawSignedBytesStored": false,
-    "rawSignedBytesDisplayed": false,
-    "statusAfterVerification": "SIGNED — NOT BROADCAST",
-    "transactionHash": null
-  },
-  "readiness": {
-    "drawdownAuthorised": false,
-    "block": 26667046,
-    "verdict": "NOT READY — 3 gate(s) failed, 2 open",
-    "afterSigning": "Gate 3 FAIL, Gate 5 FAIL, Gate 6 FAIL (projected health factor 0 after the 5,000 USDC draw), Gate 7 OPEN and F-12–F-14 are unchanged. No borrow has been executed and no USDC has moved.",
-    "gates": {
-      "1": "PASS",
-      "2": "OPEN",
-      "3": "FAIL",
-      "4": "PASS (same-wallet, caller = onBehalfOf)",
-      "5": "FAIL",
-      "6": "FAIL (projected health factor 0 after the 5,000 USDC draw)",
-      "7": "OPEN"
-    },
-    "gateReasons": {
-      "3": "Owner wallet eligible Aave collateral reads 0; aEthWETH reads 0",
-      "5": "Available borrows read 0 against the 5,000 USDC target",
-      "6": "Current health factor ∞ (no debt); projected health factor 0 after the 5,000 USDC draw (collateral 0)",
-      "7": "eth_estimateGas for the borrow reverted at the node head; projected health factor 0"
-    },
-    "simulation": {
-      "amount": "5000",
-      "amountBaseUnits": "5000000000",
-      "onBehalfOf": "Owner wallet",
-      "caller": "Owner wallet",
-      "estimate": "Unavailable — execution reverted (eth_estimateGas at the node head)",
-      "projectedHealthFactor": "0",
-      "readAt": "2026-12-19T21:17:29Z"
-    },
-    "defects": {
-      "F-12": "High — contract wiring: EWBWhaleVault.creditBridge() points to 0x6ef427…9d41, not the expected EWBCreditBridge 0xb4145e…ba57; the bridge's onlyWhaleVault rejects calls from EWBWhaleVault.",
-      "F-13": "High — contract wiring: EWBCreditBridge.whaleVault() is MintingRightsVault 0x2e4c26…738d, not EWBWhaleVault 0x7048fd…7529; its verified source has no pointer to EWBWhaleVault.",
-      "F-14": "Medium — contract wiring: EWBMintingRightsVault.creditBridge() reverts / is unreadable; its credit-bridge pointer is unverified."
-    },
-    "knownBlockersUnchangedBySigning": true
-  },
-  "evidence": {
-    "verification": "Sourcify v2 exact match for EWBCreditBridge 0xb4145e014A8338531f136FE73ECFed0dd452BA57 (matchId 51561995); no address was changed.",
-    "unsignedRawRebuilt": "EWBSigningOnly.unsignedType2Raw(prep) rebuilt the same rawHex (209 bytes) and signingHash from the fields above; the rebuilt raw equals this file's rawHex byte for byte.",
-    "calldataDecoded": "decodeBorrow(calldata) gives asset USDC, amount 5000000000, interestRateMode 2, referralCode 0, onBehalfOf 0xc82A…46cf.",
-    "priorLiveReads": {
-      "positionDeskBlock": 26664530,
-      "systemReadinessBlock": 26664491,
-      "note": "Separate read-only endpoints and separate pinned blocks; those reads are not re-performed by this signing-only payload."
-    },
-    "noBroadcast": true,
-    "noApproval": true,
-    "noBorrowExecuted": true,
-    "noDeployment": true
-  },
-  "signingOnlyPage": "./sign.html",
-  "dashboard": "./index.html",
-  "systemReadiness": "./system-readiness/",
-  "audit": "./AUDIT.md"
+  "transactionRequest": null,
+  "calldata": null,
+  "nonce": null,
+  "blockers": [
+    "Private funding vault and authorised external WETH collateral owner are unverified.",
+    "Existing deployed drawdown adapter and borrower/delegatee authority are unverified.",
+    "EWB ERC-20 identity, custody/lien and enforceable default recovery are unverified.",
+    "Repayment accounting and payout wiring of the secured route are unverified.",
+    "Exact secured transaction simulation has not run."
+  ]
 }

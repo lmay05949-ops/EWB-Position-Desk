@@ -1,3 +1,5 @@
+> **Historical audit:** describes the retired 5,000 USDC signing workflow. It is not current execution evidence. The primary 10,000 USDC facility remains HOLD; legacy signing files are removed.
+
 # Audit — Position Desk, sign page and the 5,000 USDC payload
 
 2026-12-19. Read-only audit of the pages this repository builds. Nothing was

@@ -1,4 +1,4 @@
-name: Readiness and signing tests
+name: Readiness and facility HOLD tests
 
 on:
   push:
@@ -12,7 +12,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Signing-only tests
-        run: node --test signing-only.test.cjs
+      - name: Facility HOLD tests
+        run: node --test facility.test.cjs
       - name: Readiness core and report tests
         run: node --test system-readiness/readiness.test.cjs

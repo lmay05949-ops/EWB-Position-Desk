@@ -69,6 +69,7 @@
 </header>
 
 <main>
+<section class="card"><h2>Legacy diagnostic · HOLD</h2><p>This older 5,000 USDC analysis is not the primary secured route and cannot authorise execution. <a href="/#primary-facility">Primary 10,000 USDC facility</a>.</p></section>
   <section class="card">
     <h2>Gate verdict</h2>
     <p class="note">
@@ -204,12 +205,8 @@
   'use strict';
   // The only external source: public Ethereum Mainnet JSON-RPC (read-only, no key, no indexer).
   // The primary endpoint is Cloudflare's public Ethereum gateway; the publicnode endpoint is
-  // a fallback when Cloudflare refuses or drops a call. ?rpc=https://… overrides both.
-  var RPC_CHOICES = (function () {
-    var p = new URLSearchParams(location.search).get('rpc');
-    if (p && /^https:\/\//i.test(p)) return [p];
-    return ['https://cloudflare-eth.com', 'https://ethereum-rpc.publicnode.com'];
-  })();
+  // a fallback when Cloudflare refuses or drops a call. Private RPC credentials are not accepted by this page.
+  var RPC_CHOICES = ['https://cloudflare-eth.com', 'https://ethereum-rpc.publicnode.com'];
   var RPC = RPC_CHOICES[0];
   var RPC_FALLBACK = RPC_CHOICES.length > 1 ? RPC_CHOICES[1] : null;
   var RPC_TIMEOUT_MS = 15000;
