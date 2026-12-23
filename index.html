@@ -48,16 +48,6 @@
     background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
     padding: 14px; margin: 16px 0;
   }
-  section.card.stated {
-    background: #15120c; border: 1px dashed var(--unv);
-  }
-  section.card.stated h2 { color: var(--unv); }
-  .stated-tag {
-    display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px;
-    border: 1px solid var(--unv); color: var(--unv); font-size: 11px;
-    font-weight: 600; letter-spacing: .05em; text-transform: uppercase; vertical-align: 2px;
-  }
-  .stated-head { color: var(--unv); font-weight: 600; }
   table { width: 100%; border-collapse: collapse; margin-top: 8px; }
   th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
   th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
@@ -91,8 +81,7 @@
   <p class="muted" style="margin:0">
     Read-only. The unminted rights locks only, read at one pinned Ethereum Mainnet block from the two
     vault contracts: lock records, the token IDs those locks hold, each token's <code>ownerOf</code> and
-    the lock links the contracts confirm. A separate block lists stated figures clearly marked as stated
-    and not read. No wallet connection, no approval, no signature, no transaction.
+    the lock links the contracts confirm. No wallet connection, no approval, no signature, no transaction.
   </p>
   <div class="bar">
     <button id="run" type="button">Read Mainnet</button>
@@ -105,7 +94,7 @@
   <div class="muted" style="font-size:12.5px;margin-top:4px">
     After a read, Download snapshot writes the whole reading to one JSON file: the block, the read
     timestamp, every read (section, contract, function, arguments, raw return, decoded value and status)
-    and the stated-claims block flagged as stated. No wallet, no network call of its own, nothing sent.
+    from actual RPC responses. No wallet, no network call of its own, nothing sent.
   </div>
 </header>
 
@@ -123,9 +112,9 @@
     <p class="note">Inspect public Mainnet data without connecting a wallet. A managed Allnodes connection is not configured here; candidate reads use a public RPC. EWB security is separate from the eligible collateral Aave recognises.</p>
     <div class="bar">
       <label for="facility-delegator">Collateral candidate (public address)</label>
-      <input id="facility-delegator" value="0xc82A59594560A3010F336ebe2e9CC4794DCD46cf" spellcheck="false" autocomplete="off" style="max-width:100%;width:360px">
-      <label for="facility-adapter">Candidate delegatee (optional)</label>
-      <input id="facility-adapter" placeholder="0x…" spellcheck="false" autocomplete="off" style="max-width:100%;width:360px">
+      <input id="facility-delegator" value="0x173ee583c3263fBe41ac08B25484E9798102C12D" spellcheck="false" autocomplete="off" style="max-width:100%;width:360px">
+      <label for="facility-adapter">Historical candidate delegatee (not authorised by this page)</label>
+      <input id="facility-adapter" value="0x2E4C26B33Ae96823e1C37cDbCB28dF0169A2738D" spellcheck="false" autocomplete="off" style="max-width:100%;width:360px">
       <button id="facility-read" type="button">Read facility preflight</button>
     </div>
     <p class="note" id="facility-read-state" role="status">No live read yet. HOLD.</p>
@@ -142,6 +131,17 @@
       <a href="https://etherscan.io/address/0x87870bca3f3fd6335c3f4ce8392d69350b4fa4e2#readProxyContract" target="_blank" rel="noopener noreferrer">Aave Pool · Etherscan</a>
       <a href="/stack-panel/">Legacy stack diagnostics</a>
     </div>
+    <details>
+      <summary>Existing contract references and historical fork evidence</summary>
+      <p class="note">Historical references are not current balances or proof of borrowing authority. The older gateway and clone are excluded from the execution route.</p>
+      <ul>
+        <li><a href="https://etherscan.io/address/0xC810418CFB38E4b6cfE7Cc0ACb1bb4d0CF318c80#readContract" target="_blank" rel="noopener noreferrer">EWBRevenueRouter</a> — recorded revenue router of the Delta vault.</li>
+        <li><a href="https://etherscan.io/address/0x173ee583c3263fBe41ac08B25484E9798102C12D#readContract" target="_blank" rel="noopener noreferrer">Delta Neutral Vault</a> — historical funding candidate; target HF 2.0 is a policy, not funded borrowing capacity.</li>
+        <li><a href="https://etherscan.io/address/0x2E4C26B33Ae96823e1C37cDbCB28dF0169A2738D#readContract" target="_blank" rel="noopener noreferrer">Minting Rights Vault</a> — historical borrower candidate, not verified for a new ERC-20 facility.</li>
+        <li><a href="https://etherscan.io/address/0x44839adEFd73eAB2c0929267D996762107f7E452" target="_blank" rel="noopener noreferrer">Existing recorded gateway</a> — unverified source; historical HF floor 1.5 and inconsistent debt/allowance accounts; no execution.</li>
+        <li>Historical GitHub fork job 151764617787 succeeded on 14 Dec 2026 (52 tests per repository record); not a simulation of the exact current secured transaction.</li>
+      </ul>
+    </details>
     <p class="note">The review is deliberately non-executable: no transaction, calldata, nonce or signature. External dApps have their own wallet requirements; do not sign while HOLD is active.</p>
     <p class="note" id="facility-copy-state" role="status"></p>
     <textarea id="facility-review" readonly hidden rows="12" style="width:100%" aria-label="Unsigned facility review JSON"></textarea>
@@ -192,89 +192,12 @@
       Every result above carries the block number, the read timestamp and the source contract. This table
       lists every read by source, call and arguments, with its raw return and its decoded value; the
       counts show what answered and what did not. A read that failed is counted as failed, never as zero.
-      These rows, and the stated-claims block flagged as stated, are what Download snapshot writes to
-      its JSON file.
+      These actual RPC readings are what Download snapshot writes to its JSON file.
     </p>
     <div class="kv" id="ver-kv"></div>
     <div class="scroll" id="ver-wrap"><p class="note">Not read yet.</p></div>
   </section>
 
-  <section class="card stated" id="sec-stated">
-    <h2>Stated, not read <span class="stated-tag">statements only</span></h2>
-    <p class="note">
-      These four lines are stated figures, recorded in the repository's documents and the appraisal
-      email supplied for the first line. They are
-      <span class="stated-head">not chain reads</span>: they are never added into any value, balance or
-      total above, and no read on this page confirms them. Each line names who stated it, its date in
-      the record, and what would verify it. The emailed appraisal is an opinion on a photograph, not a
-      signed valuation report. No deed, title, grant, assignment, pledge or signed valuation report is
-      in the repository.
-    </p>
-    <div class="scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>Stated claim</th>
-            <th>Stated by</th>
-            <th>Date in the record</th>
-            <th>What would verify it</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td data-label="Stated claim"><span class="stated-head">$25m of artworks, backed and not owned</span></td>
-            <td data-label="Stated by">The owner (<code>docs/EWB-RWA-Layer.md</code> §3); Dr. Lori Verderame’s email
-              appraisal of 28 Feb 2026 (attributed Banksy, Gorilla, 1/2 ton, 3.2 × 5.6 ft, original
-              work on brick, c. 2001, Bristol; photo-only review; retail values, not a guarantee of
-              sale)</td>
-            <td data-label="Date in the record">28 Feb 2026 (appraisal email, Sat 28 Feb at 19:37); the owner’s own statement has
-              <span class="unv">no date recorded</span> in the repository</td>
-            <td data-label="What would verify it">A signed valuation report with its method and date; title or deeds for the works; the
-              security interest or pledge over them and who holds it; custody and insurance. The email
-              is an opinion on a photograph and a fair market value range of $10m–$25m, stated as based
-              on actual sales of comparable works, not a single $25m figure and not a guarantee of
-              sale. No chain read supports it.</td>
-          </tr>
-          <tr>
-            <td data-label="Stated claim"><span class="stated-head">Hard Scan owns the rights to the tokens</span></td>
-            <td data-label="Stated by">The owner (<code>docs/EWB-RWA-Layer.md</code> §3a)</td>
-            <td data-label="Date in the record"><span class="unv">Not recorded</span> — the repository gives no date for this statement</td>
-            <td data-label="What would verify it">An assignment or grant from Hard Scan to the issuer, naming what is assigned and on what
-              terms. The record reads only Wallet 1's token balances (ERC-20 holders), not ownership or
-              title; no agreement is in the repository.</td>
-          </tr>
-          <tr>
-            <td data-label="Stated claim"><span class="stated-head">174.3 ETH rights valuation</span><br>
-              <span class="note">10,000 units · 0.01743 ETH per unit · 17.43 ETH royalty at 10% ·
-              26,373.33 USDC at $1,513.10</span></td>
-            <td data-label="Stated by"><code>docs/EWB-Rights-Valuation-Statement.md</code> §1 — a draft the parties must adopt</td>
-            <td data-label="Date in the record"><span class="unv">Not recorded</span> — draft, not adopted; no date is recorded in the
-              repository</td>
-            <td data-label="What would verify it">Adoption of the statement with a method, date and author; the document hashes
-              (<code>valuationHash</code>, <code>methodologyHash</code>, <code>priceSourceHash</code>,
-              <code>documentHash</code>); and the parties stating the relation to the 581 × 0.3 ETH
-              assumption. No valuation report is in the repository.</td>
-          </tr>
-          <tr>
-            <td data-label="Stated claim"><span class="stated-head">9,319 of 10,000 in the V2 mapping</span><br>
-              <span class="note">93 Epic · 466 Super Rare · 1,398 Rare · 7,362 Standard</span></td>
-            <td data-label="Stated by">“EWB V2 Production Token Mapping” v1.0, by
-              <code>random_shuffle_with_fixed_assignments</code></td>
-            <td data-label="Date in the record">Supplied <span class="mono">2026-10-12T17:04:27.429Z</span></td>
-            <td data-label="What would verify it">The <code>setTokenTiers</code> transaction. The counts sum to 9,319, which
-              <code>tokenPoolCount()</code> matches, but no chain read returns the split or confirms the
-              assignments; the verified book records token 1 at tier 8 and <code>tiersLocked</code> true.</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    <p class="note">
-      Dates: the V2 mapping carries 2026-10-12T17:04:27.429Z and Dr. Lori Verderame’s appraisal email
-      is dated 28 Feb 2026. The owner’s own $25m statement, the Hard Scan statement and the 174.3 ETH
-      valuation have no date recorded in this repository, so their rows read
-      <span class="unv">Not recorded</span> rather than an invented date.
-    </p>
-  </section>
 </main>
 
 <script>
@@ -883,33 +806,10 @@
   }
 
   // ── the reading as one pinned snapshot ─────────────────────────────
-  // Every value in the file is taken from what is on the page: the reads as
-  // recorded by the calls above (section, contract, function, arguments, raw
-  // return, decoded value, status), and the stated claims read off the stated
-  // block as shown.
-  function statedClaims() {
-    var out = [];
-    var rows = el('sec-stated').querySelectorAll('tbody tr');
-    for (var i = 0; i < rows.length; i++) {
-      var cells = rows[i].querySelectorAll('td');
-      if (cells.length < 4) continue;
-      out.push({
-        stated: true,
-        section: 'Stated, not read',
-        status: 'stated',
-        claim: cells[0].textContent.replace(/\s+/g, ' ').trim(),
-        statedBy: cells[1].textContent.replace(/\s+/g, ' ').trim(),
-        dateInRecord: cells[2].textContent.replace(/\s+/g, ' ').trim(),
-        whatWouldVerifyIt: cells[3].textContent.replace(/\s+/g, ' ').trim()
-      });
-    }
-    return out;
-  }
-
+  // Snapshot contains RPC readings only, including unavailable reads.
   function snapshot() {
     var rows = S.reads.map(function (r) {
       return {
-        stated: false,
         section: r.section,
         value: r.label,
         contract: r.contract,
@@ -923,7 +823,6 @@
         readAt: r.at
       };
     });
-    statedClaims().forEach(function (s) { rows.push(s); });
     return {
       page: 'EWB Position Desk',
       readOnly: true,

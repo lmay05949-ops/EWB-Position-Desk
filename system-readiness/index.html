@@ -98,7 +98,7 @@
     <div id="gate-wrap"><p class="note">Not read yet.</p></div>
     <div class="bar">
       <label for="sim-usdc">USDC amount to simulate drawing</label>
-      <input id="sim-usdc" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off" spellcheck="false">
+      <input id="sim-usdc" type="text" inputmode="decimal" autocomplete="off" spellcheck="false">
       <button id="sim-run" type="button" disabled>Simulate gate 7</button>
     </div>
     <div id="sim-wrap"><p class="note">Gate 7 has no simulation yet: read Mainnet, enter a USDC amount, then press Simulate gate 7.</p></div>
@@ -113,7 +113,7 @@
     </p>
     <div class="bar">
       <label for="op-name">Operator name</label>
-      <input id="op-name" type="text" autocomplete="off" placeholder="Operator name">
+      <input id="op-name" type="text" autocomplete="off">
       <label for="op-delegatee">Confirmed delegatee</label>
       <select id="op-delegatee">
         <option value="Owner wallet">Owner wallet · 0xc82A…46cf</option>
@@ -121,9 +121,9 @@
         <option value="Delta vault">Delta vault · 0x173e…C12D</option>
       </select>
       <label for="op-amount">Amount USDC</label>
-      <input id="op-amount" type="text" inputmode="decimal" placeholder="5000" value="5000">
+      <input id="op-amount" type="text" inputmode="decimal" value="5000">
       <label for="op-deadline">Deadline (UTC ISO)</label>
-      <input id="op-deadline" type="text" autocomplete="off" placeholder="2026-12-20T00:00:00Z">
+      <input id="op-deadline" type="text" autocomplete="off">
     </div>
     <p><label><input type="checkbox" id="op-confirmed"> I explicitly confirm this operator record for the delegatee, 5,000 USDC and deadline above; it is not inferred from a selected address.</label></p>
     <div class="bar">
