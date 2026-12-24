@@ -72,3 +72,14 @@ recorded readiness. The dashboard, readiness, stack panel and snapshot remain
 live and read-only. No signed bytes, no transaction hash and no broadcast are
 included; no send method (`eth_sendTransaction`, `eth_sendRawTransaction`,
 `wallet_sendCalls`) is called by the module.
+
+## 2026-12-24 — Position Desk deployment and signing remediation
+
+Status: execution BLOCKED. This section supersedes historical signing descriptions for the primary 10,000 USDC branch; historical 5,000 USDC payloads are not approved for reuse.
+
+- User-supplied Cloudflare production record: main, deployment version 8684a57d, December 20, Ready. Preview branches are not production evidence. GitHub comparison: primary-10k-no-reown-hold was 3 commits ahead of main; ewb-pay-preview 1; fix/erc6551-deed-638-preflight 5.
+- Primary branch deliberately removed legacy signing modules and replaced them with read-only facility diagnostics. The payment preview disables simulation and execution. The review manifest has null funding vault, delegator, adapter, enforcement contract, calldata and transaction request.
+- Remediation: retain production dashboard; restore a minimal unsigned payload review panel only after exact secured route verification. Exclude ERC-6551 and obsolete 5k payloads. Do not bypass EWB security using direct Aave borrowing. Verify existing lock, vault callback and bridge mappings at a pinned block, collateral owner, eligible WETH, USDC debt delegation, liquidity, repayment and recovery wiring.
+- Require a new Tenderly simulation of the actual existing secured route, with no state overrides or contract creation, proving 10,000 USDC delivery to 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf and projected HF >= 2.0. Record trace, balances, debt and revert reason if any. Prior empty CREATE simulation e4904955-37fe-4ebb-a20d-c4472809fb41 is not financing evidence.
+- Keep Foundry audit separate from static frontend deployment. Sentry build remediation belongs to the separate interface repository, not this static desk. Preserve TypeScript checks there.
+- No live chain verification, test execution, funding, signing or broadcast performed in this audit. Do not promote preview to production based on this record.
