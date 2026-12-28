@@ -170,6 +170,30 @@
     <div id="tok-wrap"><p class="note">Not read yet.</p></div>
   </section>
 
+  <section class="card" id="proposed-lock-card">
+    <h2>Proposed lock</h2>
+    <p class="note">
+      Read-only proposal for the entered ETH amount if wrapped to WETH and supplied from the entered account
+      (<code>onBehalfOf</code>) at the pinned Mainnet block. Nothing is wrapped, supplied, borrowed, signed,
+      approved or sent. Actual values are shown first, as read; the projection below is separate, is not added
+      to the actual values and is not a balance. Every read prints its block, read timestamp and source address;
+      any unavailable read leaves the projection Unavailable, never a number.
+    </p>
+    <div class="bar">
+      <label for="pl-eth">ETH amount to project (wrapped WETH)</label>
+      <input id="pl-eth" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off" spellcheck="false">
+      <label for="pl-account">Account (onBehalfOf)</label>
+      <input id="pl-account" class="mono" type="text" style="width:min(100%, 360px)" value="0xc82A59594560A3010F336ebe2e9CC4794DCD46cf" autocomplete="off" spellcheck="false">
+      <label for="pl-usdc">USDC draw to project</label>
+      <input id="pl-usdc" type="text" inputmode="decimal" placeholder="5000.00" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="bar">
+      <button id="pl-read" type="button" disabled>Read proposed lock at pinned block</button>
+      <span class="pill" id="pl-pill">Proposed lock: not read</span>
+    </div>
+    <div id="pl-wrap"><p class="note">Read Mainnet first; the proposed lock reads at that same pinned block. Nothing is sent, signed or approved.</p></div>
+  </section>
+
   <section class="card">
     <h2>4. Verification of every read</h2>
     <p class="note">One row per source contract and call: block, read timestamp, how many answered and how many did not.</p>
@@ -323,7 +347,7 @@
   function b(h) { return u(h) !== 0n; }
   function addr(h) { var x = ws(h); if (!x.length) throw new Error('empty return data'); return ('0x' + x[0].slice(24)).toLowerCase(); }
 
-  var S = { block: null, at: null, reads: [], results: {}, sim: null, done: false, report: null };
+  var S = { block: null, at: null, reads: [], results: {}, sim: null, lock: null, done: false, report: null };
 
   function el(id) { return document.getElementById(id); }
   function esc(s) { return CORE.escapeHtml(s); }
@@ -337,12 +361,19 @@
     var whole = s.slice(0, s.length - d), frac = d ? s.slice(s.length - d).replace(/0+$/, '') : '';
     return (neg ? '-' : '') + whole + (frac ? '.' + frac : '');
   }
+  function ethBase(text) {
+    var s = String(text == null ? '' : text).trim();
+    if (!/^\d+(\.\d{0,18})?$/.test(s)) return null;
+    var p = s.split('.');
+    var v = BigInt(p[0] + (p[1] || '').padEnd(18, '0'));
+    return v > 0n ? v : null;
+  }
   function rec(section, label, contract, call, args, ok, detail, info) {
     var rpcInfo = info || {};
     var hasBlock = Object.prototype.hasOwnProperty.call(rpcInfo, 'block');
     S.reads.push({ section: section, label: label, contract: contract, call: call, args: args || '',
       block: hasBlock ? rpcInfo.block : S.block, blockScope: rpcInfo.blockScope || (S.block ? 'pinned' : null),
-      at: S.at, ok: ok, detail: detail || '',
+      at: rpcInfo.at || S.at, ok: ok, detail: detail || '',
       value: rpcInfo.value !== undefined ? CORE.norm(rpcInfo.value) : null,
       hasValue: rpcInfo.value !== undefined,
       endpoint: rpcInfo.endpoint || null, attempts: Array.isArray(rpcInfo.attempts) ? rpcInfo.attempts : [] });
@@ -407,18 +438,18 @@
   }
   function tag() { return '0x' + BigInt(S.block).toString(16); }
 
-  async function call(section, label, contract, sig, args, dec, argText) {
+  async function call(section, label, contract, sig, args, dec, argText, readAt) {
     var at = argText || (args || []).map(function (a) { return String(a.v); }).join(', ');
-    if (!S.block) { rec(section, label, contract, sig, at, false, 'no pinned block', { endpoint: null, attempts: [] }); return { ok: false, error: 'no pinned block', endpoint: null, attempts: [] }; }
+    if (!S.block) { rec(section, label, contract, sig, at, false, 'no pinned block', { endpoint: null, attempts: [], at: readAt || S.at }); return { ok: false, error: 'no pinned block', endpoint: null, attempts: [] }; }
     var r = await rpc('eth_call', [{ to: contract, data: enc(sig, args) }, tag()]);
-    if (!r.ok) { rec(section, label, contract, sig, at, false, r.error, r); return { ok: false, error: r.error, endpoint: r.endpoint || null, attempts: r.attempts || [] }; }
+    if (!r.ok) { rec(section, label, contract, sig, at, false, r.error, Object.assign({}, r, { at: readAt || S.at })); return { ok: false, error: r.error, endpoint: r.endpoint || null, attempts: r.attempts || [] }; }
     try {
       var v = dec(r.result);
-      rec(section, label, contract, sig, at, true, '', Object.assign({}, r, { value: v }));
+      rec(section, label, contract, sig, at, true, '', Object.assign({}, r, { value: v, at: readAt || S.at }));
       return { ok: true, value: v, endpoint: r.endpoint || null, attempts: r.attempts || [] };
     } catch (e) {
       var m = e && e.message ? e.message : 'decode failed';
-      rec(section, label, contract, sig, at, false, m, Object.assign({}, r, { value: null }));
+      rec(section, label, contract, sig, at, false, m, Object.assign({}, r, { value: null, at: readAt || S.at }));
       return { ok: false, error: m, endpoint: r.endpoint || null, attempts: r.attempts || [] };
     }
   }
@@ -865,6 +896,10 @@
     el('time-pill').textContent = 'Block time: not read';
     el('time-pill').className = 'pill';
     el('rpc-note').textContent = 'RPC: ' + RPC_CHOICES.join(' → ') + ' — not read yet';
+    el('pl-read').disabled = true;
+    el('pl-pill').textContent = 'Proposed lock: not read';
+    el('pl-pill').className = 'pill';
+    el('pl-wrap').innerHTML = '<p class="note">Read Mainnet first; the proposed lock reads at that same pinned block. Nothing is sent, signed or approved.</p>';
   }
 
   async function read() {
@@ -876,6 +911,7 @@
     S.blockTime = null;
     S.at = null;
     S.sim = null;
+    S.lock = null;
     S.done = false;
     S.report = null;
     RPC_USED = {};
@@ -1017,6 +1053,14 @@
     V.wethPrice = await call('Valuation', 'getAssetPrice(WETH)', A.aaveOracle, 'getAssetPrice(address)', [{ t: 'address', v: A.weth }], u, A.weth);
     V.usdcPrice = await call('Valuation', 'getAssetPrice(USDC)', A.aaveOracle, 'getAssetPrice(address)', [{ t: 'address', v: A.usdc }], u, A.usdc);
 
+    el('status').textContent = 'Reading proposed lock at the pinned block…';
+    try {
+      await readProposedLock();
+    } catch (e) {
+      S.lock = { ok: false, reason: 'The proposed lock read stopped: ' + (e && e.message ? e.message : String(e)) };
+    }
+    el('pl-read').disabled = false;
+
     S.done = true;
     render();
     button.disabled = false;
@@ -1118,6 +1162,254 @@
       table(['Item', 'Result', 'Block', 'Read at', 'Contract'], rows);
     render();
     button.disabled = false;
+  }
+
+  // ── Proposed lock: read-only pinned-block reads and projection ─────
+  // Reads the account and the WETH reserve at the one pinned block, shows the
+  // actual values first, then a separate projection for the entered ETH amount
+  // if wrapped to WETH and supplied. Nothing is wrapped, supplied, borrowed,
+  // signed, approved or sent, and the projection is never added to actual values.
+  async function readProposedLock() {
+    if (!S.block) {
+      S.lock = { ok: false, reason: 'No pinned block: press Read Mainnet first; nothing is sent, signed or approved.' };
+      return S.lock;
+    }
+    var account = String(el('pl-account').value || '').trim().toLowerCase();
+    S.reads = S.reads.filter(function (r) { return r.section !== 'Proposed lock'; });
+    if (!/^0x[0-9a-f]{40}$/.test(account)) {
+      S.lock = { ok: false, reason: 'Enter a valid 0x account address for onBehalfOf; nothing is sent, signed or approved.' };
+      return S.lock;
+    }
+    var block = S.block;
+    var at = new Date().toISOString();
+
+    var raw = await rpc('eth_getBalance', [account, tag()]);
+    var eth;
+    if (raw.ok) {
+      if (isHexQuantity(raw.result)) {
+        try {
+          eth = { ok: true, value: BigInt(raw.result), endpoint: raw.endpoint || null, attempts: raw.attempts || [] };
+        } catch (e) {
+          eth = { ok: false, error: 'eth_getBalance did not parse as a number', endpoint: raw.endpoint || null, attempts: raw.attempts || [] };
+        }
+      } else {
+        eth = { ok: false, error: 'eth_getBalance did not return a hex quantity', endpoint: raw.endpoint || null, attempts: raw.attempts || [] };
+      }
+    } else {
+      eth = { ok: false, error: raw.error, endpoint: raw.endpoint || null, attempts: raw.attempts || [] };
+    }
+    rec('Proposed lock', 'eth_getBalance(onBehalfOf)', account, 'eth_getBalance', account + ' at block ' + block,
+      eth.ok, eth.ok ? units(eth.value, 18) + ' ETH' : eth.error,
+      Object.assign({}, eth, { value: eth.ok ? eth.value : null, at: at, block: block, blockScope: 'pinned' }));
+
+    var weth = await call('Proposed lock', 'WETH.balanceOf(onBehalfOf)', A.weth, 'balanceOf(address)',
+      [{ t: 'address', v: account }], u, account, at);
+    var aweth = await call('Proposed lock', 'aEthWETH.balanceOf(onBehalfOf)', A.aweth, 'balanceOf(address)',
+      [{ t: 'address', v: account }], u, account, at);
+    var acct = await call('Proposed lock', 'getUserAccountData(onBehalfOf) · Pool', A.pool, 'getUserAccountData(address)',
+      [{ t: 'address', v: account }], decAcct, account, at);
+    var cfg = await call('Proposed lock', 'getReserveConfigurationData(WETH) · PoolDataProvider', A.dataProvider,
+      'getReserveConfigurationData(address)', [{ t: 'address', v: A.weth }], decCfg, A.weth, at);
+    var price = await call('Proposed lock', 'getAssetPrice(WETH) · AaveOracle', A.aaveOracle,
+      'getAssetPrice(address)', [{ t: 'address', v: A.weth }], u, A.weth, at);
+
+    var usdcPrice = S.results && S.results.valuation ? S.results.valuation.usdcPrice : null;
+    var usdcPriceRec = null;
+    for (var i = S.reads.length - 1; i >= 0; i--) {
+      if (S.reads[i].section === 'Valuation' && S.reads[i].label === 'getAssetPrice(USDC)') { usdcPriceRec = S.reads[i]; break; }
+    }
+    S.lock = {
+      ok: !!(eth.ok && weth.ok && aweth.ok && acct.ok && cfg.ok && price.ok && usdcPrice && usdcPrice.ok),
+      account: account, block: block, at: at,
+      eth: eth, weth: weth, aweth: aweth, acct: acct, cfg: cfg, price: price,
+      usdcPrice: usdcPrice || { ok: false, error: 'not read at the pinned block' },
+      usdcPriceRec: usdcPriceRec
+    };
+    return S.lock;
+  }
+
+  function renderProposedLock() {
+    var wrap = el('pl-wrap');
+    var pill = el('pl-pill');
+    if (!wrap || !pill) return;
+    var L = S.lock;
+    if (!L) {
+      pill.textContent = 'Proposed lock: not read';
+      pill.className = 'pill';
+      wrap.innerHTML = '<p class="note">' + (S.block
+        ? 'Pinned block ' + esc(String(S.block)) + ' is ready. Enter an ETH amount and an account, then press Read proposed lock at pinned block. Nothing is sent, signed or approved.'
+        : 'Read Mainnet first; the proposed lock reads at that same pinned block. Nothing is sent, signed or approved.') + '</p>';
+      return;
+    }
+    if (L.reason) {
+      pill.textContent = 'Proposed lock: Unavailable';
+      pill.className = 'pill unv';
+      wrap.innerHTML = '<p class="note unv">' + esc(L.reason) + '</p>';
+      return;
+    }
+    function addrCell(a) {
+      return '<span class="addr" style="word-break:break-all">' + esc(a) + '</span>';
+    }
+    var currentAccount = String(el('pl-account').value || '').trim().toLowerCase();
+    if (currentAccount !== L.account) {
+      pill.textContent = 'Proposed lock: account changed — re-read at pinned block';
+      pill.className = 'pill unv';
+      wrap.innerHTML = '<p class="note unv">The account field is now ' + addrCell(currentAccount || '(empty)') +
+        ', but the proposed lock reads were for ' + addrCell(L.account) + ' at block ' + esc(String(L.block)) +
+        '. Press Read proposed lock at pinned block to read the new account at the same block. Nothing is sent, signed or approved.</p>';
+      return;
+    }
+    var acctOk = !!(L.acct && L.acct.ok), av = acctOk ? L.acct.value : null;
+    var ethOk = !!(L.eth && L.eth.ok), wethOk = !!(L.weth && L.weth.ok), awethOk = !!(L.aweth && L.aweth.ok);
+    var cfgOk = !!(L.cfg && L.cfg.ok), cfgV = cfgOk ? L.cfg.value : null;
+    var priceOk = !!(L.price && L.price.ok), priceV = priceOk ? L.price.value : null;
+    var usdcPriceOk = !!(L.usdcPrice && L.usdcPrice.ok), usdcPriceV = usdcPriceOk ? L.usdcPrice.value : null;
+    var missing = [];
+    if (!ethOk) missing.push('eth_getBalance');
+    if (!wethOk) missing.push('WETH.balanceOf');
+    if (!awethOk) missing.push('aEthWETH.balanceOf');
+    if (!acctOk) missing.push('Pool.getUserAccountData');
+    if (!cfgOk) missing.push('PoolDataProvider.getReserveConfigurationData(WETH)');
+    if (!priceOk) missing.push('AaveOracle.getAssetPrice(WETH)');
+    if (!usdcPriceOk) missing.push('AaveOracle.getAssetPrice(USDC)');
+    var readsOk = missing.length === 0;
+    var ethAmount = ethBase(el('pl-eth').value);
+    var usdcAmount = usdcBase(el('pl-usdc').value);
+
+    function resCell(res, valueText) {
+      if (res && res.ok) return '<span class="ok">read</span>' + (valueText ? ' · ' + esc(valueText) : '');
+      return unv(res && res.error ? res.error : 'not read');
+    }
+    var readRows = [
+      ['eth_getBalance(onBehalfOf)', L.account, L.account, L.block, L.at, resCell(L.eth, ethOk ? units(L.eth.value, 18) + ' ETH' : '')],
+      ['WETH.balanceOf(onBehalfOf)', L.account, A.weth, L.block, L.at, resCell(L.weth, wethOk ? units(L.weth.value, 18) + ' WETH' : '')],
+      ['aEthWETH.balanceOf(onBehalfOf)', L.account, A.aweth, L.block, L.at, resCell(L.aweth, awethOk ? units(L.aweth.value, 18) + ' aEthWETH' : '')],
+      ['Pool.getUserAccountData(onBehalfOf)', L.account, A.pool, L.block, L.at, resCell(L.acct, acctOk ? 'collateral ' + units(av.collateral, 8) + ' USD' : '')],
+      ['PoolDataProvider.getReserveConfigurationData(WETH)', A.weth, A.dataProvider, L.block, L.at,
+        resCell(L.cfg, cfgOk ? 'LTV ' + cfgV.ltv.toString() + ' bps · threshold ' + cfgV.threshold.toString() + ' bps' : '')],
+      ['AaveOracle.getAssetPrice(WETH)', A.weth, A.aaveOracle, L.block, L.at, resCell(L.price, priceOk ? units(priceV, 8) + ' USD' : '')],
+      ['AaveOracle.getAssetPrice(USDC) (pinned read used for the draw projection)', A.usdc, A.aaveOracle,
+        L.usdcPriceRec ? L.usdcPriceRec.block : null, L.usdcPriceRec ? L.usdcPriceRec.at : null,
+        resCell(L.usdcPrice, usdcPriceOk ? units(usdcPriceV, 8) + ' USD' : '')]
+    ].map(function (r) {
+      return [
+        esc(r[0]), addrCell(r[1]), addrCell(r[2]),
+        esc(r[3] !== null && r[3] !== undefined ? String(r[3]) : '—'),
+        esc(r[4] ? utc(r[4]) : '—'),
+        r[5]
+      ];
+    });
+
+    var actualPairs = [
+      ['Actual collateral (getUserAccountData, as read)', acctOk ? esc(units(av.collateral, 8)) + ' USD' : unv(L.acct ? L.acct.error : 'not read')],
+      ['Actual borrowing capacity (getUserAccountData, as read)', acctOk ? esc(units(av.available, 8)) + ' USD' : unv(L.acct ? L.acct.error : 'not read')],
+      ['Actual health factor (getUserAccountData, as read)', acctOk ? (av.health > (1n << 200n) ? '∞ (no debt)' : esc(units(av.health, 18))) : unv(L.acct ? L.acct.error : 'not read')],
+      ['Wallet ETH balance (eth_getBalance)', ethOk ? esc(units(L.eth.value, 18)) + ' ETH' : unv(L.eth ? L.eth.error : 'not read')],
+      ['WETH balance (WETH.balanceOf)', wethOk ? esc(units(L.weth.value, 18)) + ' WETH' : unv(L.weth ? L.weth.error : 'not read')],
+      ['aEthWETH balance (aEthWETH.balanceOf)', awethOk ? esc(units(L.aweth.value, 18)) + ' aEthWETH' : unv(L.aweth ? L.aweth.error : 'not read')],
+      ['Account (onBehalfOf)', addrCell(L.account)],
+      ['Pinned block', esc(String(L.block))],
+      ['Read timestamp (local)', esc(utc(L.at))]
+    ];
+
+    var holdNote = '';
+    if (ethAmount !== null && ethOk) {
+      if (L.eth.value < ethAmount) {
+        holdNote = '<p class="note unv">Account holds less than the entered amount, as read at block ' + esc(String(L.block)) +
+          ': eth_getBalance(' + addrCell(L.account) + ') returned ' + esc(units(L.eth.value, 18)) + ' ETH, below the ' +
+          esc(units(ethAmount, 18)) + ' ETH entered. The projection uses the entered amount; the read balance is not changed.</p>';
+      } else {
+        holdNote = '<p class="note">Account ETH balance read at block ' + esc(String(L.block)) + ' is ' +
+          esc(units(L.eth.value, 18)) + ' ETH, at least the ' + esc(units(ethAmount, 18)) + ' ETH entered.</p>';
+      }
+    } else if (ethAmount !== null && !ethOk) {
+      holdNote = '<p class="note unv">The entered amount cannot be compared with the account\'s ETH balance because eth_getBalance is ' +
+        unv(L.eth ? L.eth.error : 'not read') + '.</p>';
+    }
+
+    var projPairs = [], projDesc = '';
+    if (!readsOk) {
+      var unavailableCell = unv('read unavailable: ' + missing.join(', '));
+      projPairs = [
+        ['Projected supplied value at WETH oracle price', unavailableCell],
+        ['Projected borrowing capacity at WETH reserve LTV', unavailableCell],
+        ['Projected liquidation cover at WETH threshold', unavailableCell],
+        ['Projected health factor with no debt', unavailableCell],
+        ['Projected health factor after USDC draw', unavailableCell]
+      ];
+      projDesc = 'Projection Unavailable because at least one pinned-block read needed for this projection is unavailable: ' +
+        esc(missing.join(', ')) + '. No projection number is shown.';
+    } else if (ethAmount === null) {
+      var inputUnv = unv('enter a valid ETH amount above zero (up to 18 decimals)');
+      projPairs = [
+        ['Projected supplied value at WETH oracle price', inputUnv],
+        ['Projected borrowing capacity at WETH reserve LTV', inputUnv],
+        ['Projected liquidation cover at WETH threshold', inputUnv],
+        ['Projected health factor with no debt', inputUnv],
+        ['Projected health factor after USDC draw', inputUnv]
+      ];
+      projDesc = 'Projection Unavailable until a valid ETH amount above zero is entered. The pinned-block reads above are still shown as read.';
+    } else {
+      var supplyValue = (ethAmount * priceV) / 1000000000000000000n;
+      var projCapacity = (supplyValue * cfgV.ltv) / 10000n;
+      var projCover = (supplyValue * cfgV.threshold) / 10000n;
+      var hfAfterCell, hfAfterLabel = 'Projected health factor after USDC draw';
+      if (usdcAmount === null) {
+        hfAfterCell = unv('enter a valid USDC draw amount above zero (up to 6 decimals)');
+      } else {
+        var drawBase = (usdcAmount * usdcPriceV) / 1000000n;
+        hfAfterLabel = 'Projected health factor after a ' + units(usdcAmount, 6) + ' USDC draw';
+        if (drawBase <= 0n) hfAfterCell = unv('the entered USDC amount converts to zero in Aave base currency at the pinned price');
+        else hfAfterCell = esc(units((projCover * 1000000000000000000n) / drawBase, 18));
+      }
+      projPairs = [
+        ['Projected supplied value at WETH oracle price (' + units(priceV, 8) + ' USD per WETH)', esc(units(supplyValue, 8)) + ' USD'],
+        ['Projected borrowing capacity at WETH reserve LTV (' + cfgV.ltv.toString() + ' bps)', esc(units(projCapacity, 8)) + ' USD'],
+        ['Projected liquidation cover at WETH threshold (' + cfgV.threshold.toString() + ' bps)', esc(units(projCover, 8)) + ' USD'],
+        ['Projected health factor with no debt', '∞ (no debt)'],
+        [hfAfterLabel, hfAfterCell]
+      ];
+      projDesc = 'Projection is standalone for the entered amounts only: it excludes the account\'s existing collateral, debt and token balances read above, and nothing in this projection is added to those actual values. All figures use only the pinned-block reads at block ' +
+        esc(String(L.block)) + ' and floor-rounded integer Aave base-currency arithmetic (8 decimals).';
+    }
+
+    if (!readsOk) {
+      pill.textContent = 'Proposed lock: read at block ' + L.block + ' · projection Unavailable';
+      pill.className = 'pill unv';
+    } else {
+      pill.textContent = 'Proposed lock: read at block ' + L.block;
+      pill.className = 'pill ok';
+    }
+
+    wrap.innerHTML =
+      '<h3>Actual account at block ' + esc(String(L.block)) + ' (as read)</h3>' +
+      '<p class="note">These actual values are shown first, exactly as read at the pinned block. They are not altered by the projection below.</p>' +
+      kvTable(actualPairs) + holdNote +
+      '<h3>Reads used — block, read timestamp, source contract and address</h3>' +
+      '<div class="scroll">' + table(['Read', 'Address used / argument', 'Source contract / address', 'Block', 'Read at', 'Result'], readRows) + '</div>' +
+      '<h3>Projection — separate from actual values</h3>' +
+      '<p class="note">' + projDesc + '</p>' +
+      kvTable(projPairs) +
+      '<p class="note">Nothing is wrapped, supplied, borrowed, signed, approved or sent. Projection values are not balances and are not added to the actual values above.</p>';
+  }
+
+  function refreshProposedLock() {
+    var button = el('pl-read');
+    if (button.disabled) return Promise.resolve();
+    if (!S.block) { renderProposedLock(); return Promise.resolve(); }
+    button.disabled = true;
+    S.report = null;
+    el('pl-pill').textContent = 'Proposed lock: reading at block ' + S.block + '…';
+    el('pl-pill').className = 'pill';
+    return readProposedLock().then(function () {
+      button.disabled = false;
+      if (S.block && S.done) render();
+      else renderProposedLock();
+    }, function (e) {
+      button.disabled = false;
+      S.lock = { ok: false, reason: 'The proposed lock read stopped: ' + (e && e.message ? e.message : String(e)) };
+      renderProposedLock();
+    });
   }
 
   // ── gates ─────────────────────────────────────────────────────────
@@ -1389,6 +1681,7 @@
       (failedRpc.length ? ' · failed attempts on: ' + failedRpc.join(', ') : '');
     renderReport();
     renderOperatorUI();
+    renderProposedLock();
   }
 
   function cfg(r, k) {
@@ -1473,6 +1766,16 @@
       el('sim-wrap').innerHTML = '<p class="note unv">The simulation stopped: ' + esc(e && e.message ? e.message : String(e)) + '</p>';
       el('sim-run').disabled = false;
     });
+  });
+  el('pl-read').addEventListener('click', function () { refreshProposedLock(); });
+  el('pl-account').addEventListener('input', function () { if (S.lock) renderProposedLock(); });
+  el('pl-account').addEventListener('change', function () {
+    if (S.block && S.done) refreshProposedLock();
+    else renderProposedLock();
+  });
+  ['input', 'change'].forEach(function (ev) {
+    el('pl-eth').addEventListener(ev, function () { if (!el('pl-read').disabled) renderProposedLock(); });
+    el('pl-usdc').addEventListener(ev, function () { if (!el('pl-read').disabled) renderProposedLock(); });
   });
 
   el('run').addEventListener('click', function () {
